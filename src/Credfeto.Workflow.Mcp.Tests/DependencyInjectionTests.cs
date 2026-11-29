@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using Credfeto.Workflow.GitHub.Interfaces;
+using Credfeto.Workflow.Mcp.Arguments;
 using Credfeto.Workflow.Mcp.Modes;
 using FunFair.Test.Common;
 using FunFair.Test.Infrastructure;
@@ -872,6 +873,32 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
 
         Assert.Equal(expected: ["body", "issue", "pr", "repo"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["body", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void CommentAddWithoutArgumentsNamesEveryMissingParameter()
+    {
+        ToolArgumentCatalog catalog = this.ServiceProvider.GetRequiredService<ToolArgumentCatalog>();
+
+        Assert.Equal(
+            expected: ["Missing required parameter body", "Missing required parameter repo"],
+            actual: catalog.ProblemsWith(name: "comment_add", argumentNames: [])
+        );
+    }
+
+    [Fact]
+    public void IssueSearchWithAGuessedParameterNamesItAndTheAcceptedParameters()
+    {
+        ToolArgumentCatalog catalog = this.ServiceProvider.GetRequiredService<ToolArgumentCatalog>();
+
+        Assert.Equal(
+            expected:
+            [
+                "Missing required parameter text",
+                "Unknown parameter query; this tool takes: limit, repo, state, text",
+            ],
+            actual: catalog.ProblemsWith(name: "issue_search", argumentNames: ["repo", "query"])
+        );
     }
 
     [Fact]

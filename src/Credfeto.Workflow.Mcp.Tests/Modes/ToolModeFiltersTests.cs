@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -89,7 +88,7 @@ public sealed class ToolModeFiltersTests : TestBase
     [Fact]
     public async Task ListingWithoutServicesFailsClosedAsync()
     {
-        await using TestServer server = new();
+        await using TestMcpServer server = new();
         RequestContext<ListToolsRequestParams> context = new(
             server.Server,
             new JsonRpcRequest { Method = RequestMethods.ToolsList, Id = new RequestId(1) },
@@ -108,7 +107,7 @@ public sealed class ToolModeFiltersTests : TestBase
     [Fact]
     public async Task CallingWithoutServicesFailsClosedAsync()
     {
-        await using TestServer server = new();
+        await using TestMcpServer server = new();
         RequestContext<CallToolRequestParams> context = new(
             server.Server,
             new JsonRpcRequest { Method = RequestMethods.ToolsCall, Id = new RequestId(1) },
@@ -127,7 +126,7 @@ public sealed class ToolModeFiltersTests : TestBase
     private async Task AssertRefusedAsync(CallToolRequestParams parameters)
     {
         bool called = false;
-        await using TestServer server = new();
+        await using TestMcpServer server = new();
         RequestContext<CallToolRequestParams> context = new(
             server.Server,
             new JsonRpcRequest { Method = RequestMethods.ToolsCall, Id = new RequestId(1) },
@@ -163,7 +162,7 @@ public sealed class ToolModeFiltersTests : TestBase
 
     private async Task<IReadOnlyList<string>> ListAsync(ToolModes mode, IReadOnlyList<string> names)
     {
-        await using TestServer server = new();
+        await using TestMcpServer server = new();
         RequestContext<ListToolsRequestParams> context = new(
             server.Server,
             new JsonRpcRequest { Method = RequestMethods.ToolsList, Id = new RequestId(1) },
@@ -188,7 +187,7 @@ public sealed class ToolModeFiltersTests : TestBase
     private async Task<bool> CallAsync(ToolModes mode, CallToolRequestParams parameters)
     {
         bool called = false;
-        await using TestServer server = new();
+        await using TestMcpServer server = new();
         RequestContext<CallToolRequestParams> context = new(
             server.Server,
             new JsonRpcRequest { Method = RequestMethods.ToolsCall, Id = new RequestId(1) },
@@ -242,35 +241,5 @@ public sealed class ToolModeFiltersTests : TestBase
         }
 
         public ToolModes Current { get; }
-    }
-
-    // The filters only need a server to build a request context; it is never run
-    private sealed class TestServer : IAsyncDisposable
-    {
-        private readonly StreamServerTransport _transport;
-
-        public TestServer()
-        {
-            this._transport = new(
-                inputStream: Stream.Null,
-                outputStream: Stream.Null,
-                serverName: null,
-                loggerFactory: null
-            );
-            this.Server = McpServer.Create(
-                transport: this._transport,
-                serverOptions: new McpServerOptions(),
-                loggerFactory: null,
-                serviceProvider: null
-            );
-        }
-
-        public McpServer Server { get; }
-
-        public async ValueTask DisposeAsync()
-        {
-            await this.Server.DisposeAsync();
-            await this._transport.DisposeAsync();
-        }
     }
 }
