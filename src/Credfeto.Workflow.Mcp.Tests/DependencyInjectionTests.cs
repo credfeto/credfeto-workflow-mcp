@@ -97,6 +97,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("release_list")]
     [InlineData("repo_list")]
     [InlineData("repo_view")]
+    [InlineData("repo_fork")]
     [InlineData("auth_status")]
     [InlineData("code_search")]
     [InlineData("no_such_tool")]
@@ -472,6 +473,25 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
 
         Assert.Equal(expected: ["repo"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void RepoForkTakesRepo()
+    {
+        JsonElement schema = this.GetTool("repo_fork").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void RepoForkIsAnIdempotentNonDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("repo_fork");
+
+        Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "repo_fork creates a fork");
+        Assert.False(tool.ProtocolTool.Annotations?.DestructiveHint, userMessage: "repo_fork is not destructive");
+        Assert.True(tool.ProtocolTool.Annotations?.IdempotentHint, userMessage: "repo_fork is idempotent");
     }
 
     [Fact]
@@ -1080,6 +1100,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IRepositoryListService>()
             .AddMockedService<IRepoCollaboratorsService>()
             .AddMockedService<IRepoViewService>()
+            .AddMockedService<IRepoForkService>()
             .AddMockedService<IAuthStatusService>()
             .AddMockedService<IWorkflowListService>()
             .AddMockedService<IDependabotAlertsService>()

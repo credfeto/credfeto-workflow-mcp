@@ -23,8 +23,8 @@ internal static class IssueSearchProjector
             throw new GitHubInvalidResponseException("GitHub returned an empty issue");
         }
 
-        int number =
-            item.Number ?? throw new GitHubInvalidResponseException("GitHub returned an issue without a number");
+        int number = item.Number
+            ?? throw new GitHubInvalidResponseException("GitHub returned an issue without a number");
 
         return new(Number: number, State: State(item.State), Title: Title(item.Title), Labels: Labels(item.Labels));
     }

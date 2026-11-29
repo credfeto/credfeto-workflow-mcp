@@ -93,10 +93,8 @@ public sealed class RequiredChecksReader : IRequiredChecksReader
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
         string validBranch = GitHubNames.Branch(value: branch, parameterName: nameof(branch));
 
-        return ReadOrFailAsync(
-            repository: validRepository,
-            branch: validBranch,
-            read: () => read(arg1: validRepository, arg2: validBranch, arg3: cancellationToken)
+        return ReadOrFailAsync(repository: validRepository, branch: validBranch, read: () =>
+            read(arg1: validRepository, arg2: validBranch, arg3: cancellationToken)
         );
     }
 

@@ -64,8 +64,8 @@ public sealed class IssueSearchService : IIssueSearchService
                 cancellationToken: cancellationToken
             );
 
-            IssueSearchItemResponse?[] items =
-                response.Items ?? throw new GitHubInvalidResponseException("GitHub returned a search without items");
+            IssueSearchItemResponse?[] items = response.Items
+                ?? throw new GitHubInvalidResponseException("GitHub returned a search without items");
 
             return new(
                 Repository: validRepository,

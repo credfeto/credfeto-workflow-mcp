@@ -26,8 +26,7 @@ internal static class RepoSearchProjector
             throw new GitHubInvalidResponseException("GitHub returned a repository without a name");
         }
 
-        bool archived =
-            item.Archived
+        bool archived = item.Archived
             ?? throw new GitHubInvalidResponseException("GitHub returned a repository without an archived flag");
 
         return new(

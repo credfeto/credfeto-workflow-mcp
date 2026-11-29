@@ -67,9 +67,8 @@ public sealed class RepositoryProjectCacheTests : TestBase
         Assert.Equal(expected: "PVTSSF_status", actual: cached.FieldId);
         Assert.Equal(expected: "Status", actual: cached.FieldName);
         Assert.Equal(expected: options.Count, actual: cached.OptionIds.Count);
-        Assert.All(
-            collection: StatusOptionLookups,
-            action: name => Assert.Equal(expected: original.FindOptionId(name), actual: cached.FindOptionId(name))
+        Assert.All(collection: StatusOptionLookups, action: name =>
+            Assert.Equal(expected: original.FindOptionId(name), actual: cached.FindOptionId(name))
         );
         Assert.Throws<AmbiguousStatusOptionException>(() => cached.FindOptionId("done"));
     }
@@ -185,10 +184,8 @@ public sealed class RepositoryProjectCacheTests : TestBase
             }
         );
 
-        Assert.All(
-            collection: Enumerable.Range(start: 0, count: itemCount),
-            action: number =>
-                Assert.Equal(expected: ItemId(number), actual: this.GetItemId(kind: WorkItemKind.ISSUE, number: number))
+        Assert.All(collection: Enumerable.Range(start: 0, count: itemCount), action: number =>
+            Assert.Equal(expected: ItemId(number), actual: this.GetItemId(kind: WorkItemKind.ISSUE, number: number))
         );
     }
 

@@ -29,8 +29,8 @@ internal static class IssueListProjector
 
     public static IssueSummary Project(IssueListItemResponse item)
     {
-        int number =
-            item.Number ?? throw new GitHubInvalidResponseException("GitHub returned an issue without a number");
+        int number = item.Number
+            ?? throw new GitHubInvalidResponseException("GitHub returned an issue without a number");
 
         IReadOnlyList<string> labels = Labels(item.Labels);
 

@@ -74,8 +74,8 @@ public sealed class CodeSearchService : ICodeSearchService
                 cancellationToken: cancellationToken
             );
 
-            CodeSearchItemResponse?[] items =
-                response.Items ?? throw new GitHubInvalidResponseException("GitHub returned a search without items");
+            CodeSearchItemResponse?[] items = response.Items
+                ?? throw new GitHubInvalidResponseException("GitHub returned a search without items");
 
             return new(
                 Repository: validRepository,

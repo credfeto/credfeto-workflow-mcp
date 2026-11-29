@@ -10,8 +10,7 @@ public static class CallerTokenRequirement
 {
     public static void Apply(EndpointBuilder endpoint)
     {
-        RequestDelegate handler =
-            endpoint.RequestDelegate
+        RequestDelegate handler = endpoint.RequestDelegate
             ?? throw new InvalidOperationException(
                 "The MCP endpoint has no request delegate, so the caller token requirement cannot be applied."
             );

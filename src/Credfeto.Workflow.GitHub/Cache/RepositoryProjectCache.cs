@@ -61,9 +61,11 @@ public sealed class RepositoryProjectCache : IRepositoryProjectCache
     {
         WorkItemKey key = new(Kind: kind, Number: number);
 
-        this.Update(
-            repository: repository,
-            update: entry => entry with { ItemIds = entry.ItemIds.SetItem(key: key, value: itemId) }
+        this.Update(repository: repository, update: entry =>
+            entry with
+            {
+                ItemIds = entry.ItemIds.SetItem(key: key, value: itemId),
+            }
         );
     }
 

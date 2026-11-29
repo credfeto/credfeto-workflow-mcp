@@ -177,8 +177,8 @@ public sealed class RunListService : IRunListService
     // of another branch or commit
     private static IReadOnlyList<WorkflowRunResponse> ValidRuns(WorkflowRunsPageResponse page, RunFilter filter)
     {
-        IReadOnlyList<WorkflowRunResponse?> runs =
-            page.WorkflowRuns ?? throw new GitHubInvalidResponseException("GitHub returned no list of workflow runs");
+        IReadOnlyList<WorkflowRunResponse?> runs = page.WorkflowRuns
+            ?? throw new GitHubInvalidResponseException("GitHub returned no list of workflow runs");
 
         return
         [

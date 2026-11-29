@@ -52,8 +52,7 @@ public sealed class BodyCheckService : IBodyCheckService
         CancellationToken cancellationToken
     )
     {
-        LeakRefusal? refusal =
-            this._leakChecker.CheckBody(body)
+        LeakRefusal? refusal = this._leakChecker.CheckBody(body)
             ?? await this._leakChecker.CheckRepositoryReferencesAsync(
                 repository: repository,
                 subject: LeakSubject.BODY,

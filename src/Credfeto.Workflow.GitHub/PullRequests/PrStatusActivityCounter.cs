@@ -31,9 +31,8 @@ internal static class PrStatusActivityCounter
         ];
 
         // Items are compared in list order, so of two with the same time the later one is taken
-        Activity? last = items.Aggregate(
-            seed: (Activity?)null,
-            func: (newest, item) => newest is null || item.Time >= newest.Time ? item : newest
+        Activity? last = items.Aggregate(seed: (Activity?)null, func: (newest, item) =>
+            newest is null || item.Time >= newest.Time ? item : newest
         );
 
         return new(

@@ -205,15 +205,13 @@ public sealed class BodyCheckServiceTests : TestBase
     public async Task VisibilityLookupFailureIsAFailureAsync()
     {
         this.GivenVisibility(repository: TARGET, visibility: RepositoryVisibility.PUBLIC);
-        this.GivenLookup(
-            repository: "credfeto/other",
-            result: _ =>
-                ValueTask.FromException<RepositoryVisibility>(
-                    new RepositoryVisibilityLookupFailedException(
-                        message: "the visibility of a referenced repository could not be read",
-                        innerException: new TimeoutException()
-                    )
+        this.GivenLookup(repository: "credfeto/other", result: _ =>
+            ValueTask.FromException<RepositoryVisibility>(
+                new RepositoryVisibilityLookupFailedException(
+                    message: "the visibility of a referenced repository could not be read",
+                    innerException: new TimeoutException()
                 )
+            )
         );
 
         _ = await Assert.ThrowsAsync<RepositoryVisibilityLookupFailedException>(() =>
