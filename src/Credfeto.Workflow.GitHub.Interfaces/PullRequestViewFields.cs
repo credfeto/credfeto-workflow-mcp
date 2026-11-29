@@ -78,13 +78,21 @@ public static class PullRequestViewFields
         Commits,
     ];
 
-    // Declared after All and OptIn, so both are already initialised when this is built
-    public static IReadOnlyList<string> Default { get; } =
-    [.. All.Where(field => !IsStandalone(field) && !OptIn.Contains(value: field, comparer: StringComparer.Ordinal))];
+    // Files and body can be large, so they are only returned when asked for
+    private static readonly IReadOnlyList<string> Large = [Files, Body];
 
-    // Files and body can be large, so they are only returned when asked for on their own
+    // Declared after All, OptIn and Large, so all three are already initialised when this is built
+    public static IReadOnlyList<string> Default { get; } =
+    [
+        .. All.Where(field =>
+            !Large.Contains(value: field, comparer: StringComparer.Ordinal)
+            && !OptIn.Contains(value: field, comparer: StringComparer.Ordinal)
+        ),
+    ];
+
+    // Files is read by paging a separate endpoint, so it is only returned when asked for on its own
     public static bool IsStandalone(string field)
     {
-        return StringComparer.Ordinal.Equals(x: field, y: Files) || StringComparer.Ordinal.Equals(x: field, y: Body);
+        return StringComparer.Ordinal.Equals(x: field, y: Files);
     }
 }

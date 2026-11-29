@@ -207,26 +207,72 @@ public sealed class PullRequestServiceTests : GitHubClientTestBase
     }
 
     [Theory]
-    [InlineData(PullRequestViewFields.Files)]
+    [InlineData(PullRequestViewFields.State)]
     [InlineData(PullRequestViewFields.Body)]
-    public Task FilesOrBodyWithAnotherFieldIsRejectedBeforeAnyRequestAsync(string field)
+    public Task FilesWithAnotherFieldIsRejectedBeforeAnyRequestAsync(string field)
     {
         return this.AssertRejectedAsync(
             repository: REPOSITORY,
             pullRequest: PULL_REQUEST,
-            fields: [field, PullRequestViewFields.State]
+            fields: [PullRequestViewFields.Files, field]
+        );
+    }
+
+    [Fact]
+    public async Task FilesWithAnotherFieldIsRejectedWithTheRuleAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(Unexpected);
+
+        ParameterValidationException exception = await Assert.ThrowsAsync<ParameterValidationException>(() =>
+            this.ViewAsync(graphUpstream: upstream, fields: [PullRequestViewFields.Files, PullRequestViewFields.Title])
+        );
+
+        Assert.Contains(
+            expectedSubstring: "must request files on its own",
+            actualString: exception.Message,
+            comparisonType: StringComparison.Ordinal
         );
     }
 
     [Theory]
     [InlineData(PullRequestViewFields.Files, true)]
-    [InlineData(PullRequestViewFields.Body, true)]
+    [InlineData(PullRequestViewFields.Body, false)]
     [InlineData(PullRequestViewFields.State, false)]
     [InlineData(PullRequestViewFields.CommitAuthors, false)]
     [InlineData(PullRequestViewFields.ChangedFiles, false)]
-    public static void OnlyFilesAndBodyAreStandalone(string field, bool expected)
+    public static void OnlyFilesIsStandalone(string field, bool expected)
     {
         Assert.Equal(expected: expected, actual: PullRequestViewFields.IsStandalone(field));
+    }
+
+    [Fact]
+    public async Task BodyIsReturnedWithOtherFieldsInCanonicalOrderAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(static _ => Graph(FULL_NODE));
+
+        PullRequestView view = await this.ViewAsync(
+            graphUpstream: upstream,
+            fields:
+            [
+                PullRequestViewFields.Body,
+                PullRequestViewFields.Labels,
+                PullRequestViewFields.Title,
+                PullRequestViewFields.State,
+            ]
+        );
+
+        Assert.Equal(expected: "OPEN", actual: view.State);
+        Assert.Equal(expected: "Add view", actual: view.Title);
+        Assert.Equal(expected: "bug,feature", actual: view.Labels);
+        Assert.Equal(expected: "Line one\nLine two", actual: view.Body);
+        Assert.Null(view.Draft);
+        RecordedRequest request = Assert.Single(upstream.Requests);
+        _ = Variables(request: request, query: out string query);
+        Assert.EndsWith(
+            expectedEndString: "{pullRequest(number:$n){state title labels(first:100){totalCount nodes{name}} body}}}",
+            actualString: query,
+            comparisonType: StringComparison.Ordinal
+        );
     }
 
     [Fact]

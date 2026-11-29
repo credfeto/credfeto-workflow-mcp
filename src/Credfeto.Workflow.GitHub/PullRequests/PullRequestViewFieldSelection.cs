@@ -28,10 +28,7 @@ internal static class PullRequestViewFieldSelection
 
         if (requested.Count > 1 && requested.Any(PullRequestViewFields.IsStandalone))
         {
-            throw ParameterValidationException.For(
-                parameterName: parameterName,
-                rule: "must request files or body on its own"
-            );
+            throw ParameterValidationException.For(parameterName: parameterName, rule: "must request files on its own");
         }
 
         return [.. PullRequestViewFields.All.Where(requested.Contains)];
