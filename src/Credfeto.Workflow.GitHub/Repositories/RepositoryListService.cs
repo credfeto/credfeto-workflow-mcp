@@ -137,16 +137,13 @@ public sealed class RepositoryListService : IRepositoryListService
 
     private static GraphQlConnection<RepositoryListNode> Connection(RepositoryListQueryData data, string validOwner)
     {
-        RepositoryListQueryOwner owner =
-            data.RepositoryOwner
+        RepositoryListQueryOwner owner = data.RepositoryOwner
             ?? throw new OwnerNotFoundException($"the owner {validOwner} was not found, or the caller cannot see it");
 
-        GraphQlConnection<RepositoryListNode> connection =
-            owner.Repositories
+        GraphQlConnection<RepositoryListNode> connection = owner.Repositories
             ?? throw new GitHubInvalidResponseException("GitHub returned an owner without repositories");
 
-        int totalCount =
-            connection.TotalCount
+        int totalCount = connection.TotalCount
             ?? throw new GitHubInvalidResponseException("GitHub returned repositories without a total count");
 
         // Listing only part of the repositories would silently hide the rest, so too many is refused

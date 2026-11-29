@@ -64,8 +64,8 @@ public sealed class PrSearchService : IPrSearchService
                 cancellationToken: cancellationToken
             );
 
-            PrSearchItemResponse?[] items =
-                response.Items ?? throw new GitHubInvalidResponseException("GitHub returned a search without items");
+            PrSearchItemResponse?[] items = response.Items
+                ?? throw new GitHubInvalidResponseException("GitHub returned a search without items");
 
             return new(
                 Repository: validRepository,

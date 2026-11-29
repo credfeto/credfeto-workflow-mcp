@@ -21,8 +21,8 @@ internal static class CodeSearchProjector
             throw new GitHubInvalidResponseException("GitHub returned a file without a path");
         }
 
-        CodeSearchTextMatchResponse?[] textMatches =
-            item.TextMatches ?? throw new GitHubInvalidResponseException("GitHub returned a file without text matches");
+        CodeSearchTextMatchResponse?[] textMatches = item.TextMatches
+            ?? throw new GitHubInvalidResponseException("GitHub returned a file without text matches");
 
         return new(Path: path, Matches: textMatches.Sum(Count));
     }

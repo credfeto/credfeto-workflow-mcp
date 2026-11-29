@@ -134,15 +134,10 @@ public sealed class LeakCheckerRepositoryReferenceTests : TestBase
     public async Task LookupFailurePropagatesAsync()
     {
         this.GivenVisibility(repository: TARGET, visibility: RepositoryVisibility.PUBLIC);
-        this.GivenLookup(
-            repository: "credfeto/other",
-            result: _ =>
-                ValueTask.FromException<RepositoryVisibility>(
-                    new RepositoryVisibilityLookupFailedException(
-                        message: "failed",
-                        innerException: new TimeoutException()
-                    )
-                )
+        this.GivenLookup(repository: "credfeto/other", result: _ =>
+            ValueTask.FromException<RepositoryVisibility>(
+                new RepositoryVisibilityLookupFailedException(message: "failed", innerException: new TimeoutException())
+            )
         );
 
         _ = await Assert.ThrowsAsync<RepositoryVisibilityLookupFailedException>(() =>

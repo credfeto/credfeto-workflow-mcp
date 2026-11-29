@@ -72,15 +72,12 @@ public sealed class CallerTokenRequirementTests : TestBase
 
         bool nextCalled = false;
 
-        await CallerTokenRequirement.InvokeAsync(
-            context: context,
-            next: _ =>
-            {
-                nextCalled = true;
+        await CallerTokenRequirement.InvokeAsync(context: context, next: _ =>
+        {
+            nextCalled = true;
 
-                return Task.CompletedTask;
-            }
-        );
+            return Task.CompletedTask;
+        });
 
         Assert.Equal(expected: expectedNextCalled, actual: nextCalled);
         Assert.Equal(expected: expectedNextCalled, actual: CallerIdentity.Of(context) is not null);

@@ -27,10 +27,10 @@ internal static class GitHubJsonBody
         try
         {
             return await JsonSerializer.DeserializeAsync(
-                    utf8Json: stream,
-                    jsonTypeInfo: typeInfo,
-                    cancellationToken: cancellationToken
-                ) ?? throw new GitHubInvalidResponseException(nullMessage);
+                utf8Json: stream,
+                jsonTypeInfo: typeInfo,
+                cancellationToken: cancellationToken
+            ) ?? throw new GitHubInvalidResponseException(nullMessage);
         }
         catch (JsonException exception)
         {

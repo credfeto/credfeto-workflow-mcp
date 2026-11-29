@@ -64,8 +64,7 @@ public sealed class WorkflowStatusResolver : IWorkflowStatusResolver
 
         this._cache.SetStatusField(repository: validRepository, statusField: statusField);
 
-        string optionId =
-            statusField.FindOptionId(canonicalState)
+        string optionId = statusField.FindOptionId(canonicalState)
             ?? throw new StatusOptionMissingException(
                 $"project {project.Number} has no '{canonicalState}' option on its {statusField.FieldName} field"
             );
@@ -105,8 +104,8 @@ public sealed class WorkflowStatusResolver : IWorkflowStatusResolver
                 cancellationToken: cancellationToken
             );
 
-            IReadOnlyList<SingleSelectFieldNode?> nodes =
-                data.Node?.Fields?.Nodes ?? throw new GitHubInvalidResponseException("the project fields were missing");
+            IReadOnlyList<SingleSelectFieldNode?> nodes = data.Node?.Fields?.Nodes
+                ?? throw new GitHubInvalidResponseException("the project fields were missing");
 
             return SelectUsableFields(nodes);
         }

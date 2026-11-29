@@ -123,18 +123,14 @@ public static partial class RunLogSanitiser
             return Encoding.UTF8.GetString(bytes);
         }
 
-        return string.Create(
-            length: bytes.Length,
-            state: bytes.ToArray(),
-            action: static (span, source) =>
+        return string.Create(length: bytes.Length, state: bytes.ToArray(), action: static (span, source) =>
+        {
+            for (int index = 0; index < source.Length; ++index)
             {
-                for (int index = 0; index < source.Length; ++index)
-                {
-                    byte value = source[index];
-                    span[index] = value < 0x80 ? (char)value : '?';
-                }
+                byte value = source[index];
+                span[index] = value < 0x80 ? (char)value : '?';
             }
-        );
+        });
     }
 
     [GeneratedRegex(

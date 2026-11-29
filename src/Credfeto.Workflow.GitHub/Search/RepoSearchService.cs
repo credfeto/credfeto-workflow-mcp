@@ -63,8 +63,8 @@ public sealed class RepoSearchService : IRepoSearchService
                 cancellationToken: cancellationToken
             );
 
-            RepoSearchItemResponse?[] items =
-                response.Items ?? throw new GitHubInvalidResponseException("GitHub returned a search without items");
+            RepoSearchItemResponse?[] items = response.Items
+                ?? throw new GitHubInvalidResponseException("GitHub returned a search without items");
 
             return new(
                 Owner: validOwner,

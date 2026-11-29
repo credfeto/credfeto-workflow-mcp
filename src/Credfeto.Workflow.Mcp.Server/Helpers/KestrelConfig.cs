@@ -30,9 +30,8 @@ public static class KestrelConfig
 
         if (File.Exists(certPath))
         {
-            options.ListenAnyIP(
-                port: HTTPS_PORT,
-                configure: listenOptions => ConfigureHttpsEndpoint(listenOptions: listenOptions, certFile: certPath)
+            options.ListenAnyIP(port: HTTPS_PORT, configure: listenOptions =>
+                ConfigureHttpsEndpoint(listenOptions: listenOptions, certFile: certPath)
             );
         }
 

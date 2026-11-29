@@ -21,11 +21,10 @@ internal static class PrSearchProjector
             throw new GitHubInvalidResponseException("GitHub returned an empty pull request");
         }
 
-        int number =
-            item.Number ?? throw new GitHubInvalidResponseException("GitHub returned a pull request without a number");
+        int number = item.Number
+            ?? throw new GitHubInvalidResponseException("GitHub returned a pull request without a number");
 
-        PrSearchPullRequestResponse pullRequest =
-            item.PullRequest
+        PrSearchPullRequestResponse pullRequest = item.PullRequest
             ?? throw new GitHubInvalidResponseException("GitHub returned a pull request search item that is not one");
 
         // The search API does not return the head branch; reading it would cost one more request per result
