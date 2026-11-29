@@ -179,6 +179,7 @@ public sealed class PullRequestListServiceTests : GitHubClientTestBase
         Assert.Equal(expected: "Add list", actual: entry.Title);
         Assert.Empty(entry.Labels);
         Assert.Null(entry.ClosingIssues);
+        Assert.Equal(expected: REPOSITORY, actual: entry.HeadRepository);
     }
 
     [Fact]
@@ -335,7 +336,9 @@ public sealed class PullRequestListServiceTests : GitHubClientTestBase
             Page(Item(number: 1, headRepository: "\"" + FORK + "\""))
         );
 
-        Assert.Equal(expected: ["fork"], actual: Assert.Single(response.PullRequests).Flags);
+        PullRequestListEntry entry = Assert.Single(response.PullRequests);
+        Assert.Equal(expected: ["fork"], actual: entry.Flags);
+        Assert.Equal(expected: FORK, actual: entry.HeadRepository);
     }
 
     [Fact]
@@ -343,7 +346,22 @@ public sealed class PullRequestListServiceTests : GitHubClientTestBase
     {
         PullRequestListResponse response = await this.ListJsonAsync(Page(Item(number: 1, headRepository: "null")));
 
-        Assert.Equal(expected: ["fork"], actual: Assert.Single(response.PullRequests).Flags);
+        PullRequestListEntry entry = Assert.Single(response.PullRequests);
+        Assert.Equal(expected: ["fork"], actual: entry.Flags);
+        Assert.Null(entry.HeadRepository);
+    }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\"agent\"")]
+    [InlineData("\"agent/a/b\"")]
+    public async Task AnInvalidHeadRepositoryNameIsLeftOutAsync(string headRepository)
+    {
+        PullRequestListResponse response = await this.ListJsonAsync(
+            Page(Item(number: 1, headRepository: headRepository))
+        );
+
+        Assert.Null(Assert.Single(response.PullRequests).HeadRepository);
     }
 
     [Theory]

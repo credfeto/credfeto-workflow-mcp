@@ -165,6 +165,7 @@ public static class GitHubSetup
             .AddSingleton<IRepoSearchService, RepoSearchService>()
             .AddSingleton<IRepoViewService, RepoViewService>()
             .AddSingleton<IRepoForkService, RepoForkService>()
+            .AddSingleton<IRepoSyncService, RepoSyncService>()
             .AddSingleton<IBranchCompareService, BranchCompareService>()
             .AddSingleton<IRepoCollaboratorsService, RepoCollaboratorsService>()
             .AddSingleton<ISecurityAdvisoriesService, SecurityAdvisoriesService>()
@@ -202,6 +203,7 @@ public static class GitHubSetup
     {
         return services
             .AddSingleton<IPrCreateService, PrCreateService>()
+            .AddSingleton<IForkPrCreateService, ForkPrCreateService>()
             .AddSingleton<IPrReplyService, PrReplyService>()
             .AddSingleton<IPrReviewCommentService, PrReviewCommentService>()
             .AddSingleton<IPrDiffService, PrDiffService>()

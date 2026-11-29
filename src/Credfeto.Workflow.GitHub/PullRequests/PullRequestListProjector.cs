@@ -4,6 +4,7 @@ using System.Linq;
 using Credfeto.Workflow.Data.Models.Models;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
+using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Issues;
 
 namespace Credfeto.Workflow.GitHub.PullRequests;
@@ -57,8 +58,27 @@ internal static class PullRequestListProjector
             Url: Url(item.HtmlUrl),
             Title: Field(item.Title),
             Labels: [.. LabelNames(item.Labels).Select(PullRequestViewText.Clean)],
-            ClosingIssues: null
+            ClosingIssues: null,
+            HeadRepository: HeadRepository(item.Head?.Repository?.FullName)
         );
+    }
+
+    // The name is returned to the caller and matched on, so one GitHub returned in an unexpected shape is left out
+    private static string? HeadRepository(string? fullName)
+    {
+        if (fullName is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return GitHubNames.Repository(value: fullName, parameterName: nameof(fullName));
+        }
+        catch (ParameterValidationException)
+        {
+            return null;
+        }
     }
 
     private static IReadOnlyList<string> LabelNames(IReadOnlyList<PullRequestListLabelResponse?>? labels)

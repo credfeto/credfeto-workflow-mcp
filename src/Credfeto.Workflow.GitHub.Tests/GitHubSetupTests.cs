@@ -198,6 +198,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void ForkPrCreateServiceShouldBeRegistered()
+    {
+        this.RequireService<IForkPrCreateService>();
+    }
+
+    [Fact]
+    public void ForkPrCreateServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IForkPrCreateService, ForkPrCreateService>();
+    }
+
+    [Fact]
     public void PrReplyServiceShouldBeRegistered()
     {
         this.RequireService<IPrReplyService>();
@@ -567,6 +579,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     public void RepoForkServiceShouldBeOfCorrectType()
     {
         this.RequireServiceInCollectionFor<IRepoForkService, RepoForkService>();
+    }
+
+    [Fact]
+    public void RepoSyncServiceShouldBeRegistered()
+    {
+        this.RequireService<IRepoSyncService>();
+    }
+
+    [Fact]
+    public void RepoSyncServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IRepoSyncService, RepoSyncService>();
     }
 
     [Fact]
