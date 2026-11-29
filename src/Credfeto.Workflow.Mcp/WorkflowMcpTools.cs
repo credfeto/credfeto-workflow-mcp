@@ -992,6 +992,36 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    // Idempotent: a fork that already exists is reported rather than created again
+    [McpServerTool(
+        Name = "repo_fork",
+        Title = "Repository fork",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true
+    )]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Forks a repository into the caller's own account, for when the caller has no push access to it; safe to call when the fork already exists, which is reported as existing rather than created again. Returns the fork's owner/name and clone URL; a new fork is created by GitHub in the background, so it can take a few minutes before it can be cloned. Refused, naming the rule, when the caller owns the repository; not found when the repository does not exist or the caller cannot see it"
+    )]
+    public static async Task<RepoForkResult> RepoForkAsync(
+        [Description("The repository to fork, as owner/name")] string repo,
+        IRepoForkService service,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.ForkAsync(repository: repo, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception) when (exception is RepoForkFailedException or ParameterValidationException)
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "workflow_list", Title = "Workflow list", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(

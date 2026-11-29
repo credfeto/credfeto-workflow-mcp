@@ -558,6 +558,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void RepoForkServiceShouldBeRegistered()
+    {
+        this.RequireService<IRepoForkService>();
+    }
+
+    [Fact]
+    public void RepoForkServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IRepoForkService, RepoForkService>();
+    }
+
+    [Fact]
     public void WorkflowListServiceShouldBeRegistered()
     {
         this.RequireService<IWorkflowListService>();

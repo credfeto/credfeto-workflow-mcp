@@ -377,6 +377,37 @@ Content-Type: application/json
   }
 }
 
+### REST: the authenticated user, whose login the fork goes to (repo_fork)
+# A fork of a repository the caller owns is refused, the owner and login compared without regard to case, before
+# any further request. The login goes into the next path, so one that is not a valid owner name is a failure.
+GET {{apiBaseUrl}}user
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: the caller's repository with the same name, to find an existing fork (repo_fork)
+# Existing when fork is true and parent.full_name is the repository, compared without regard to case; a 404, or a
+# repository that is not a fork of it, means a fork is requested.
+GET {{apiBaseUrl}}repos/agent/credfeto-workflow-mcp
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: fork the repository into the caller's account (repo_fork)
+# GitHub answers 202 and creates the fork in the background; full_name and clone_url are returned, so a fork
+# GitHub gave another name is still reported. GitHub answers with the existing fork when there already is one. A
+# 404 means the repository is missing or the caller cannot see it.
+POST {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/forks
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+Content-Type: application/json
+
+{}
+
 ### GraphQL: how many commits a head branch is ahead of and behind a base branch (branch_compare)
 # GraphQL rather than REST compare/{base}...{head}, which also returns every changed file and its patch. Both refs
 # are sent fully qualified (refs/heads/...), so neither needs path encoding and a tag of the same name is never

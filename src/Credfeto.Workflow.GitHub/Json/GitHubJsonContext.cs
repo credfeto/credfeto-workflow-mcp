@@ -97,6 +97,8 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(RepositoryListQueryData))]
 [JsonSerializable(typeof(RepoViewQueryVariables))]
 [JsonSerializable(typeof(RepoViewQueryData))]
+[JsonSerializable(typeof(RepoForkRequest))]
+[JsonSerializable(typeof(RepoForkResponse))]
 [JsonSerializable(typeof(BranchCompareQueryVariables))]
 [JsonSerializable(typeof(BranchCompareQueryData))]
 [JsonSerializable(typeof(BranchRefsQueryData))]
