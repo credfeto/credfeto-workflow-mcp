@@ -500,6 +500,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
                 new(
                     Id: "1",
                     Author: "alice",
+                    Association: "OWNER",
                     CreatedAt: "2026-01-02T03:04:05Z",
                     UpdatedAt: "2026-01-03T04:05:06Z",
                     Body: "Hello"
