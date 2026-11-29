@@ -754,7 +754,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the issue_view tool with comments; also expects every comment, oldest first, with its author, createdAt, updatedAt and whole, unmodified body
+### Call the issue_view tool with comments; also expects every comment, oldest first, with its author, association, createdAt, updatedAt and whole, unmodified body
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json

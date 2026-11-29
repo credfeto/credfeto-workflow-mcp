@@ -538,14 +538,14 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "issue_view", Title = "Issue view", ReadOnly = true)]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Reads the title, state, labels, assignees, milestone and body of an issue, and on request every comment with its last edit time and whole body"
+        "Reads the title, state, labels, assignees, milestone and body of an issue, and on request every comment with its author association, last edit time and whole body"
     )]
     public static async Task<IssueViewResponse> IssueViewAsync(
         [Description("The repository, as owner/name")] string repo,
         [Description("The issue number")] int issue,
         IIssueService service,
         [Description(
-            "Whether to also return every comment, oldest first, with its author, creation and last edit times and whole, unmodified body; false when not given"
+            "Whether to also return every comment, oldest first, with its author, author association, creation and last edit times and whole, unmodified body; false when not given"
         )]
             bool comments = false,
         CancellationToken cancellationToken = default
