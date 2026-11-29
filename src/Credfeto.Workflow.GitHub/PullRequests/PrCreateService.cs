@@ -71,6 +71,7 @@ public sealed partial class PrCreateService : IPrCreateService
     public ValueTask<PrCreateResponse> CreateAsync(
         string repository,
         string head,
+        string? headOwner,
         string? baseBranch,
         string title,
         string body,
@@ -81,21 +82,26 @@ public sealed partial class PrCreateService : IPrCreateService
         // as such rather than as a GitHub failure
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
         string validHead = GitHubNames.Branch(value: head, parameterName: nameof(head));
+
+        // GitHubNames.Repository guarantees exactly one separator between a non-empty owner and name
+        int separator = validRepository.IndexOf('/', StringComparison.Ordinal);
+        string owner = validRepository[..separator];
+        string? forkOwner = ForkOwner(owner: owner, headOwner: headOwner);
+
         string? validBase = baseBranch is null
             ? null
             : ValidBase(
                 head: validHead,
+                forkOwner: forkOwner,
                 baseBranch: GitHubNames.Branch(value: baseBranch, parameterName: nameof(baseBranch))
             );
 
-        // GitHubNames.Repository guarantees exactly one separator between a non-empty owner and name
-        int separator = validRepository.IndexOf('/', StringComparison.Ordinal);
-
         NewPullRequest pullRequest = new(
             Repository: validRepository,
-            Owner: validRepository[..separator],
+            Owner: owner,
             Name: validRepository[(separator + 1)..],
             Head: validHead,
+            ForkOwner: forkOwner,
             Base: validBase,
             Title: ValidTitle(title),
             Body: ValidBody(body)
@@ -104,9 +110,23 @@ public sealed partial class PrCreateService : IPrCreateService
         return this.CreateValidAsync(pullRequest: pullRequest, cancellationToken: cancellationToken);
     }
 
-    private static string ValidBase(string head, string baseBranch)
+    // A head owner that is the repository's own owner names a branch of the repository itself, not of a fork
+    private static string? ForkOwner(string owner, string? headOwner)
     {
-        return StringComparer.Ordinal.Equals(x: head, y: baseBranch)
+        if (headOwner is null)
+        {
+            return null;
+        }
+
+        string validHeadOwner = GitHubNames.Owner(value: headOwner, parameterName: nameof(headOwner));
+
+        return StringComparer.OrdinalIgnoreCase.Equals(x: validHeadOwner, y: owner) ? null : validHeadOwner;
+    }
+
+    // A fork's branch may share the base's name, since it is a different repository's branch
+    private static string ValidBase(string head, string? forkOwner, string baseBranch)
+    {
+        return forkOwner is null && StringComparer.Ordinal.Equals(x: head, y: baseBranch)
             ? throw Usage(parameterName: nameof(baseBranch), message: "--base and --head must be different branches")
             : baseBranch;
     }
@@ -258,7 +278,7 @@ public sealed partial class PrCreateService : IPrCreateService
             cancellationToken: cancellationToken
         );
 
-        return StringComparer.Ordinal.Equals(x: defaultBranch, y: pullRequest.Head)
+        return pullRequest.ForkOwner is null && StringComparer.Ordinal.Equals(x: defaultBranch, y: pullRequest.Head)
             ? throw new PrCreateFailedException($"the --head is the default branch of {pullRequest.Repository}")
             : defaultBranch;
     }
@@ -312,14 +332,18 @@ public sealed partial class PrCreateService : IPrCreateService
         }
     }
 
+    // A fork head is looked for on the fork, assumed to keep the repository's name
     private async ValueTask EnsureHeadExistsAsync(NewPullRequest pullRequest, CancellationToken cancellationToken)
     {
         BranchResponse response;
+        string headRepository = pullRequest.ForkOwner is { } forkOwner
+            ? $"{forkOwner}/{pullRequest.Name}"
+            : pullRequest.Repository;
 
         try
         {
             response = await this._restClient.GetAsync(
-                relativeUri: $"repos/{pullRequest.Repository}/branches/{GitHubPath.BranchPath(pullRequest.Head)}",
+                relativeUri: $"repos/{headRepository}/branches/{GitHubPath.BranchPath(pullRequest.Head)}",
                 responseTypeInfo: GitHubJsonContext.Default.BranchResponse,
                 cancellationToken: cancellationToken
             );
@@ -328,14 +352,14 @@ public sealed partial class PrCreateService : IPrCreateService
         {
             // The head has passed the usage checks only, not the leak checks, so it is not named
             throw new PrCreateFailedException(
-                message: $"the --head was not found in {pullRequest.Repository}: push the branch first",
+                message: $"the --head was not found in {headRepository}: push the branch first",
                 innerException: exception
             );
         }
         catch (Exception exception) when (IsUpstreamFailure(exception))
         {
             throw new PrCreateFailedException(
-                message: $"could not read the --head in {pullRequest.Repository}",
+                message: $"could not read the --head in {headRepository}",
                 innerException: exception
             );
         }
@@ -343,7 +367,7 @@ public sealed partial class PrCreateService : IPrCreateService
         // GitHub follows a renamed branch, so a different name means the head as given does not exist
         if (!StringComparer.Ordinal.Equals(x: response.Name, y: pullRequest.Head))
         {
-            throw new PrCreateFailedException($"unexpected result for the --head in {pullRequest.Repository}");
+            throw new PrCreateFailedException($"unexpected result for the --head in {headRepository}");
         }
     }
 
@@ -353,6 +377,15 @@ public sealed partial class PrCreateService : IPrCreateService
         CancellationToken cancellationToken
     )
     {
+        if (pullRequest.ForkOwner is { } forkOwner)
+        {
+            return await this.FindOpenFromForkAsync(
+                pullRequest: pullRequest,
+                forkOwner: forkOwner,
+                cancellationToken: cancellationToken
+            );
+        }
+
         PullRequestListResponse response = await this._pullRequestList.ListAsync(
             repository: pullRequest.Repository,
             issue: null,
@@ -378,6 +411,74 @@ public sealed partial class PrCreateService : IPrCreateService
                 $"more than one open pull request exists for the --head in {pullRequest.Repository}"
             ),
         };
+    }
+
+    // GitHub filters on owner:branch itself; the head repository is still checked, so only that fork's branch matches
+    private async ValueTask<ExistingPullRequest?> FindOpenFromForkAsync(
+        NewPullRequest pullRequest,
+        string forkOwner,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<PullRequestListItemResponse?> response;
+
+        try
+        {
+            response = await this._restClient.GetAsync(
+                relativeUri: $"repos/{pullRequest.Repository}/pulls?state=open&head={forkOwner}:{Uri.EscapeDataString(pullRequest.Head)}&per_page=100",
+                responseTypeInfo: GitHubJsonContext.Default.PullRequestListItemResponseArray,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception) when (IsUpstreamFailure(exception))
+        {
+            throw new PrCreateFailedException(
+                message: $"could not list the open pull requests of {pullRequest.Repository}",
+                innerException: exception
+            );
+        }
+
+        IReadOnlyList<PullRequestListItemResponse> matches =
+        [
+            .. response
+                .OfType<PullRequestListItemResponse>()
+                .Where(item => IsForkHead(item: item, forkOwner: forkOwner, head: pullRequest.Head)),
+        ];
+
+        return matches.Count switch
+        {
+            0 => null,
+            1 => ExistingFromFork(repository: pullRequest.Repository, item: matches[0]),
+            _ => throw new PrCreateFailedException(
+                $"more than one open pull request exists for the --head in {pullRequest.Repository}"
+            ),
+        };
+    }
+
+    private static bool IsForkHead(PullRequestListItemResponse item, string forkOwner, string head)
+    {
+        string? headRepository = item.Head?.Repository?.FullName;
+
+        return StringComparer.Ordinal.Equals(x: item.Head?.Ref, y: head)
+            && headRepository is not null
+            && headRepository.StartsWith(value: forkOwner + "/", comparisonType: StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static ExistingPullRequest ExistingFromFork(string repository, PullRequestListItemResponse item)
+    {
+        return
+            CreatedItemUrl.TryParse(
+                pattern: PullRequestUrl(),
+                url: item.HtmlUrl ?? string.Empty,
+                out Uri? uri,
+                out int number
+            )
+            && number == item.Number
+            && item.Base?.Ref is { } baseBranch
+            ? new(Url: uri, Number: number, Base: baseBranch)
+            : throw new PrCreateFailedException(
+                $"unexpected result for the open pull request for the --head in {repository}"
+            );
     }
 
     // The URL is returned to the caller, so one GitHub listed in an unexpected shape is never passed on
@@ -505,7 +606,7 @@ public sealed partial class PrCreateService : IPrCreateService
                 relativeUri: $"repos/{pullRequest.Repository}/pulls",
                 body: new PullRequestCreateRequest(
                     Title: pullRequest.Title,
-                    Head: pullRequest.Head,
+                    Head: pullRequest.ForkOwner is { } forkOwner ? $"{forkOwner}:{pullRequest.Head}" : pullRequest.Head,
                     Base: pullRequest.Base ?? string.Empty,
                     Body: pullRequest.Body,
                     Draft: true
@@ -652,6 +753,7 @@ public sealed partial class PrCreateService : IPrCreateService
         string Owner,
         string Name,
         string Head,
+        string? ForkOwner,
         string? Base,
         string Title,
         string Body

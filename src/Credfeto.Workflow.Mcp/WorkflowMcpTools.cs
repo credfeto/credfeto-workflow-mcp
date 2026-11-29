@@ -1022,6 +1022,43 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    // Idempotent: a branch already up to date is reported and left alone
+    [McpServerTool(
+        Name = "repo_sync",
+        Title = "Repository sync",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true
+    )]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Fast-forwards a branch of a fork from the same branch of the repository it was forked from; use it before branching from or pushing to a fork that may be behind. The fork's default branch when no branch is given. Returns the fork, the upstream, the branch and whether it was updated (false when it was already up to date). Refused, changing nothing, when the repository is not a fork or its branch has commits the upstream does not have, so it cannot be fast-forwarded"
+    )]
+    public static async Task<RepoSyncResult> RepoSyncAsync(
+        [Description("The fork, as owner/name")] string repo,
+        IRepoSyncService service,
+        [Description("The branch to fast-forward; the fork's default branch when not given")] string? branch = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.SyncAsync(repository: repo, branch: branch, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception)
+            when (exception
+                    is RepoSyncRefusedException
+                        or RepoSyncFailedException
+                        or RepositoryNotFoundException
+                        or ParameterValidationException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "workflow_list", Title = "Workflow list", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
@@ -1849,7 +1886,7 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Opens a draft pull request from a pushed branch and puts it on the repository's Workflow board as Development, or returns the open pull request for the branch, moving it forward to Development without changing its title or body; the title and body are checked before anything is created"
+        "Opens a draft pull request from a pushed branch and puts it on the repository's Workflow board as Development, or returns the open pull request for the branch, moving it forward to Development without changing its title or body; the title and body are checked before anything is created. Give headOwner when the branch is on a fork (for an account with no push access), so the pull request is opened on repo from that fork's branch"
     )]
     public static async Task<PrCreateResponse> PrCreateAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -1861,6 +1898,10 @@ public sealed class WorkflowMcpTools
         [Description("The pull request body, in Markdown")] string body,
         IPrCreateService service,
         [Description("The branch to merge into; the repository's default branch when not given")] string? @base = null,
+        [Description(
+            "The owner of the fork the head branch was pushed to, for a pull request from a fork; the head is a branch of repo itself when not given"
+        )]
+            string? headOwner = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -1869,6 +1910,7 @@ public sealed class WorkflowMcpTools
             return await service.CreateAsync(
                 repository: repo,
                 head: head,
+                headOwner: headOwner,
                 baseBranch: @base,
                 title: title,
                 body: body,

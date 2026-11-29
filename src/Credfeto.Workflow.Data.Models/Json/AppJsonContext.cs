@@ -53,6 +53,7 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(RepoCollaboratorsResponse))]
 [JsonSerializable(typeof(RepoViewResult))]
 [JsonSerializable(typeof(RepoForkResult))]
+[JsonSerializable(typeof(RepoSyncResult))]
 [JsonSerializable(typeof(RepoFileResponse))]
 [JsonSerializable(typeof(RepoSearchResult))]
 [JsonSerializable(typeof(RepositoryListResponse))]

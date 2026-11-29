@@ -99,6 +99,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("repo_list")]
     [InlineData("repo_view")]
     [InlineData("repo_fork")]
+    [InlineData("repo_sync")]
     [InlineData("auth_status")]
     [InlineData("code_search")]
     [InlineData("no_such_tool")]
@@ -496,6 +497,25 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void RepoSyncTakesRepoAndOptionalBranch()
+    {
+        JsonElement schema = this.GetTool("repo_sync").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["branch", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void RepoSyncIsAnIdempotentNonDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("repo_sync");
+
+        Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "repo_sync updates a branch");
+        Assert.False(tool.ProtocolTool.Annotations?.DestructiveHint, userMessage: "repo_sync only fast-forwards");
+        Assert.True(tool.ProtocolTool.Annotations?.IdempotentHint, userMessage: "repo_sync is idempotent");
+    }
+
+    [Fact]
     public void AuthStatusTakesAnOptionalRateLimit()
     {
         JsonElement schema = this.GetTool("auth_status").ProtocolTool.InputSchema;
@@ -676,11 +696,11 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void PrCreateTakesRepoHeadTitleBodyAndOptionalBase()
+    public void PrCreateTakesRepoHeadTitleBodyAndOptionalBaseAndHeadOwner()
     {
         JsonElement schema = this.GetTool("pr_create").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["base", "body", "head", "repo", "title"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["base", "body", "head", "headOwner", "repo", "title"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["body", "head", "repo", "title"], actual: RequiredNames(schema));
     }
 
@@ -1101,7 +1121,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     private static IServiceCollection Configure(IServiceCollection services)
     {
         // Registered so each tool binds its reader as a service instead of a JSON argument
-        return services
+        return AddRepositoryMocks(services)
             .AddMockedService<IPullRequestCommentsReader>()
             .AddMockedService<IRequiredChecksReader>()
             .AddMockedService<IBranchCompareService>()
@@ -1119,15 +1139,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IIssueSearchService>()
             .AddMockedService<IPrSearchService>()
             .AddMockedService<ICodeSearchService>()
-            .AddMockedService<IRepoSearchService>()
-            .AddMockedService<IRepoFileService>()
-            .AddMockedService<ITagViewService>()
-            .AddMockedService<IReleaseService>()
-            .AddMockedService<IIssueListService>()
-            .AddMockedService<IRepositoryListService>()
-            .AddMockedService<IRepoCollaboratorsService>()
-            .AddMockedService<IRepoViewService>()
-            .AddMockedService<IRepoForkService>()
             .AddMockedService<IAuthStatusService>()
             .AddMockedService<IWorkflowListService>()
             .AddMockedService<IDependabotAlertsService>()
@@ -1159,5 +1170,20 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IPrReadyAtService>()
             .AddMockedService<IPrAutoMergeAtService>()
             .AddMcpTools();
+    }
+
+    private static IServiceCollection AddRepositoryMocks(IServiceCollection services)
+    {
+        return services
+            .AddMockedService<IRepoSearchService>()
+            .AddMockedService<IRepoFileService>()
+            .AddMockedService<ITagViewService>()
+            .AddMockedService<IReleaseService>()
+            .AddMockedService<IIssueListService>()
+            .AddMockedService<IRepositoryListService>()
+            .AddMockedService<IRepoCollaboratorsService>()
+            .AddMockedService<IRepoViewService>()
+            .AddMockedService<IRepoForkService>()
+            .AddMockedService<IRepoSyncService>();
     }
 }
