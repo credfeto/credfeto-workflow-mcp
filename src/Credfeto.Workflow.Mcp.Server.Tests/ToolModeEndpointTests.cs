@@ -38,6 +38,13 @@ public sealed class ToolModeEndpointTests : TestBase
         {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"label_remove","arguments":{"repo":"credfeto/credfeto-workflow-mcp","labels":["Bug"],"pr":1}}}
         """;
 
+    private const string CALL_PR_VIEW_WITHOUT_ARGUMENTS =
+        """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"pr_view","arguments":{}}}""";
+
+    private const string CALL_COMMENT_ADD_WITH_A_GUESSED_PARAMETER = """
+        {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"comment_add","arguments":{"repo":"credfeto/credfeto-workflow-mcp","text":"text"}}}
+        """;
+
     private static readonly string[] IssuesTools =
     [
         "body_check",
@@ -168,6 +175,50 @@ public sealed class ToolModeEndpointTests : TestBase
             expectedSubstring: tool + " cannot change the labels of a pull request in X-Mode Issues",
             actualString: text,
             comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AToolOutsideTheModeIsRefusedBeforeItsArgumentsAreCheckedAsync()
+    {
+        using JsonDocument response = await this.CallAsync(mode: "Issues", request: CALL_PR_VIEW_WITHOUT_ARGUMENTS);
+
+        JsonElement error = response.RootElement.GetProperty("error");
+        Assert.StartsWith(
+            expectedStartString: "The tool is not available in X-Mode Issues",
+            actualString: error.GetProperty("message").GetString(),
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task WrongArgumentsAreNamedInAToolErrorAsync()
+    {
+        using JsonDocument response = await this.CallAsync(
+            mode: null,
+            request: CALL_COMMENT_ADD_WITH_A_GUESSED_PARAMETER
+        );
+
+        JsonElement result = response.RootElement.GetProperty("result");
+        string[] texts =
+        [
+            .. result
+                .GetProperty("content")
+                .EnumerateArray()
+                .Select(static block => block.GetProperty("text").GetString() ?? string.Empty),
+        ];
+
+        Assert.True(result.GetProperty("isError").GetBoolean(), userMessage: "wrong arguments are a tool error");
+        Assert.Contains(
+            expected: "Missing required parameter body",
+            collection: texts,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Contains(collection: texts, filter: static text =>
+            text.StartsWith(
+                value: "Unknown parameter text; this tool takes: ",
+                comparisonType: StringComparison.Ordinal
+            )
         );
     }
 

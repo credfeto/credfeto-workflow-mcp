@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Credfeto.Workflow.Data.Models.Json;
+using Credfeto.Workflow.Mcp.Arguments;
 using Credfeto.Workflow.Mcp.Modes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,11 +19,17 @@ public static class McpSetup
             .AddHttpContextAccessor()
             .AddSingleton<IRequestToolMode, HttpRequestToolMode>()
             .AddSingleton<ToolModeCatalog>()
+            .AddSingleton<ToolArgumentCatalog>()
             .AddMcpServer()
             .WithHttpTransport(static options => options.Stateless = true)
             .WithTools<WorkflowMcpTools>(serializerOptions: serializerOptions)
+            // The mode filter is outermost, so a tool outside the caller's mode is refused
+            // before its arguments are checked
             .WithRequestFilters(static filters =>
-                filters.AddListToolsFilter(ToolModeFilters.ListTools).AddCallToolFilter(ToolModeFilters.CallTool)
+                filters
+                    .AddListToolsFilter(ToolModeFilters.ListTools)
+                    .AddCallToolFilter(ToolModeFilters.CallTool)
+                    .AddCallToolFilter(ToolArgumentFilters.CallTool)
             );
 
         return services;
