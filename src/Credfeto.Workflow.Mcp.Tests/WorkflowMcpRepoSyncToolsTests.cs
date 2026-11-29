@@ -33,11 +33,10 @@ public sealed class WorkflowMcpRepoSyncToolsTests : TestBase
     public async Task RepoSyncReturnsWhatTheServiceDidAsync(string? branch)
     {
         RepoSyncResult expected = new(
-            Fork: FORK,
-            Upstream: UPSTREAM,
+            Outcome: RepoSyncOutcome.Synced,
+            Message: "Fast-forwarded main of " + FORK + " from " + UPSTREAM,
             Branch: BRANCH,
-            Updated: true,
-            Message: "Fast-forwarded main of " + FORK + " from " + UPSTREAM
+            Rule: null
         );
         this._service.SyncAsync(repository: FORK, branch: branch, cancellationToken: Arg.Any<CancellationToken>())
             .Returns(expected);
@@ -79,9 +78,7 @@ public sealed class WorkflowMcpRepoSyncToolsTests : TestBase
         return
         [
             ParameterValidationException.For(parameterName: "repository", rule: "it must be in the form owner/repo"),
-            new RepoSyncRefusedException("the branch of " + FORK + " cannot be fast-forwarded; nothing was changed"),
             new RepoSyncFailedException("could not compare " + FORK + " with " + UPSTREAM),
-            new RepositoryNotFoundException("the repository " + FORK + " was not found, or the caller cannot see it"),
         ];
     }
 

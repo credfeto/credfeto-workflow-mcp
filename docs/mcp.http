@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_required_checks", "closing_issue_labels", "code_search", "comment_add", "commit_check_runs", "issue_add_sub_issue", "issue_close", "issue_comments", "issue_create", "issue_edit", "issue_list", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "ping", "pr_auto_merge_at", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_hand_off", "pr_list", "pr_ready_at", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "release_view", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_required_checks", "closing_issue_labels", "code_search", "comment_add", "commit_check_runs", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_comments", "issue_create", "issue_edit", "issue_list", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "ping", "pr_auto_merge_at", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_hand_off", "pr_list", "pr_ready_at", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "release_view", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2310,7 +2310,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the repo_sync tool on a fork; expects updated true with a fast-forwarded message when the fork was behind, or updated false when it was already up to date; a tool error saying it cannot be fast-forwarded when the fork has commits of its own
+### Call the repo_sync tool on a fork; expects outcome Synced with the branch when the fork was behind, UpToDate (nothing written) when it already matched, or Refused with rule "not a fast-forward" when the fork has commits of its own
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2328,7 +2328,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the repo_sync tool for a branch of a repository that is not a fork; expects a tool error saying it is not a fork and changes nothing
+### Call the repo_sync tool for a branch of a repository that is not a fork; expects outcome Refused with rule "not a fork", changing nothing
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2343,6 +2343,50 @@ Accept: application/json, text/event-stream
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
       "branch": "main"
+    }
+  }
+}
+
+### Call the fork_pr_create tool for a branch pushed to a fork; expects created true with the new draft pull request's URL, put on the Workflow board as Development, or created false with the open pull request from that fork's branch
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 185,
+  "method": "tools/call",
+  "params": {
+    "name": "fork_pr_create",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "headRepo": "steward-warden/credfeto-workflow-mcp",
+      "head": "feat/193-example",
+      "title": "feat(tools): an example change from a fork",
+      "body": "## Summary\n\nAn example pull request from a fork."
+    }
+  }
+}
+
+### Call the fork_pr_create tool with a headRepo that is not a fork of repo; expects a tool error saying it is not a fork of the repository, and nothing created
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 186,
+  "method": "tools/call",
+  "params": {
+    "name": "fork_pr_create",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "headRepo": "credfeto/credfeto-orchestrator",
+      "head": "main",
+      "title": "feat(tools): an example change from a fork",
+      "body": "## Summary\n\nAn example pull request from a fork."
     }
   }
 }

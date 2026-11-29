@@ -94,7 +94,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Added pr_checks_wait MCP tool waiting a bounded time for checks to reach a verdict (#176)
 - issue_create accepts assignees and assignSelf so issues are assigned on creation (#185)
 - pr_view checks say if GitHub requires each, exactCheckNames option, commit_check_runs tool (#187)
-- pr_create takes headOwner to open a pull request from a fork branch; added repo_sync tool (#193)
+- Added fork_pr_create (pull request from a fork branch) and repo_sync MCP tools (#193)
 ### Fixed
 - pr_checks reports a cancelled check as pending while a newer run is queued or running (#133)
 - issue_edit, pr_edit, pr_sync_labels and issue_create report failed assignments (#185)

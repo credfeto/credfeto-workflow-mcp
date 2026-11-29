@@ -11,7 +11,6 @@ public interface IPrCreateService
     ValueTask<PrCreateResponse> CreateAsync(
         string repository,
         string head,
-        string? headOwner,
         string? baseBranch,
         string title,
         string body,

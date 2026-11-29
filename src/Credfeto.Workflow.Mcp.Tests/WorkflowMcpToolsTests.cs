@@ -1975,7 +1975,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
         this._prCreateService.CreateAsync(
                 repository: REPOSITORY,
                 head: PR_HEAD,
-                headOwner: null,
                 baseBranch: BRANCH,
                 title: PR_TITLE,
                 body: PR_BODY,
@@ -1997,38 +1996,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
     }
 
     [Fact]
-    public async Task PrCreatePassesTheHeadOwnerAsync()
-    {
-        PrCreateResponse expected = new(
-            Url: new Uri("https://github.com/" + REPOSITORY + "/pull/95"),
-            Created: true,
-            Note: null
-        );
-        this._prCreateService.CreateAsync(
-                repository: REPOSITORY,
-                head: PR_HEAD,
-                headOwner: "agent",
-                baseBranch: null,
-                title: PR_TITLE,
-                body: PR_BODY,
-                cancellationToken: Arg.Any<CancellationToken>()
-            )
-            .Returns(expected);
-
-        PrCreateResponse actual = await WorkflowMcpTools.PrCreateAsync(
-            repo: REPOSITORY,
-            head: PR_HEAD,
-            title: PR_TITLE,
-            body: PR_BODY,
-            service: this._prCreateService,
-            headOwner: "agent",
-            cancellationToken: this.CancellationToken()
-        );
-
-        Assert.Same(expected: expected, actual: actual);
-    }
-
-    [Fact]
     public async Task PrCreatePassesNoBaseWhenNoneIsGivenAsync()
     {
         PrCreateResponse expected = new(
@@ -2039,7 +2006,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
         this._prCreateService.CreateAsync(
                 repository: REPOSITORY,
                 head: PR_HEAD,
-                headOwner: null,
                 baseBranch: null,
                 title: PR_TITLE,
                 body: PR_BODY,
@@ -2111,7 +2077,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
         this._prCreateService.CreateAsync(
                 repository: REPOSITORY,
                 head: PR_HEAD,
-                headOwner: null,
                 baseBranch: null,
                 title: PR_TITLE,
                 body: PR_BODY,

@@ -20,6 +20,10 @@ public sealed class RepoSyncService : IRepoSyncService
     private const string STATUS_IDENTICAL = "identical";
     private const string MERGE_FAST_FORWARD = "fast-forward";
     private const string MERGE_NONE = "none";
+    private const string MERGE_MERGE = "merge";
+    private const string RULE_NOT_A_FORK = "not a fork";
+    private const string RULE_NOT_FAST_FORWARD = "not a fast-forward";
+    private const string RULE_CONFLICT = "conflict";
 
     private readonly IGitHubRestClient _restClient;
 
@@ -48,29 +52,62 @@ public sealed class RepoSyncService : IRepoSyncService
         CancellationToken cancellationToken
     )
     {
-        ForkSource source = await this.ReadForkAsync(repository: repository, cancellationToken: cancellationToken);
-        Target target = new(Fork: repository, Upstream: source.Upstream, Branch: branch ?? source.DefaultBranch);
+        ForkSource? source = await this.ReadForkAsync(repository: repository, cancellationToken: cancellationToken);
 
-        string status = await this.CompareAsync(target: target, cancellationToken: cancellationToken);
+        if (source is not { } fork)
+        {
+            return new(
+                Outcome: RepoSyncOutcome.NotFound,
+                Message: $"the repository {repository} was not found, or the caller cannot see it",
+                Branch: null,
+                Rule: null
+            );
+        }
+
+        if (fork.Upstream is null || fork.DefaultBranch is null)
+        {
+            return Refused(
+                target: null,
+                rule: RULE_NOT_A_FORK,
+                message: $"{repository} is not a fork, so there is no upstream to sync from; nothing was changed"
+            );
+        }
+
+        Target target = new(Fork: repository, Upstream: fork.Upstream, Branch: branch ?? fork.DefaultBranch);
+
+        string? status = await this.CompareAsync(target: target, cancellationToken: cancellationToken);
+
+        if (status is null)
+        {
+            return new(
+                Outcome: RepoSyncOutcome.NotFound,
+                Message: $"the branch {target.Branch} was not found in both {target.Fork} and {target.Upstream}",
+                Branch: target.Branch,
+                Rule: null
+            );
+        }
 
         if (StringComparer.Ordinal.Equals(x: status, y: STATUS_IDENTICAL))
         {
-            return Result(target: target, updated: false);
+            return UpToDate(target);
         }
 
         // The comparison runs from the fork's branch to the upstream's, so only "ahead" means the upstream has
         // commits the fork lacks and none the other way round
         if (!StringComparer.Ordinal.Equals(x: status, y: STATUS_AHEAD))
         {
-            throw new RepoSyncRefusedException(
-                $"the branch of {target.Fork} has commits {target.Upstream} does not have, so it cannot be fast-forwarded; nothing was changed"
+            return Refused(
+                target: target,
+                rule: RULE_NOT_FAST_FORWARD,
+                message: $"the branch {target.Branch} of {target.Fork} has commits {target.Upstream} does not have, so it cannot be fast-forwarded; nothing was changed"
             );
         }
 
         return await this.MergeUpstreamAsync(target: target, cancellationToken: cancellationToken);
     }
 
-    private async ValueTask<ForkSource> ReadForkAsync(string repository, CancellationToken cancellationToken)
+    // Null when the repository is missing or the caller cannot see it; a repository that is not a fork has no upstream
+    private async ValueTask<ForkSource?> ReadForkAsync(string repository, CancellationToken cancellationToken)
     {
         RepoSyncRepositoryResponse response;
 
@@ -84,10 +121,7 @@ public sealed class RepoSyncService : IRepoSyncService
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
-            throw new RepositoryNotFoundException(
-                message: $"the repository {repository} was not found, or the caller cannot see it",
-                innerException: exception
-            );
+            return null;
         }
         catch (Exception exception) when (IsUpstreamFailure(exception))
         {
@@ -100,12 +134,12 @@ public sealed class RepoSyncService : IRepoSyncService
 
         if (response.Fork is not true)
         {
-            throw new RepoSyncRefusedException($"{repository} is not a fork, so there is no upstream to sync from");
+            return new ForkSource(Upstream: null, DefaultBranch: null);
         }
 
         try
         {
-            return new(
+            return new ForkSource(
                 Upstream: GitHubNames.Repository(
                     value: response.Parent?.FullName ?? string.Empty,
                     parameterName: nameof(response.Parent)
@@ -125,7 +159,8 @@ public sealed class RepoSyncService : IRepoSyncService
         }
     }
 
-    private async ValueTask<string> CompareAsync(Target target, CancellationToken cancellationToken)
+    // Null when either side lacks the branch, which GitHub does not distinguish
+    private async ValueTask<string?> CompareAsync(Target target, CancellationToken cancellationToken)
     {
         // GitHubNames.Repository guarantees exactly one separator between a non-empty owner and name
         string upstreamOwner = target.Upstream[..target.Upstream.IndexOf('/', StringComparison.Ordinal)];
@@ -143,11 +178,7 @@ public sealed class RepoSyncService : IRepoSyncService
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
-            // Either side may lack the branch, and GitHub does not say which
-            throw new RepoSyncFailedException(
-                message: $"the branch was not found in both {target.Fork} and {target.Upstream}",
-                innerException: exception
-            );
+            return null;
         }
         catch (Exception exception) when (IsUpstreamFailure(exception))
         {
@@ -175,9 +206,10 @@ public sealed class RepoSyncService : IRepoSyncService
         catch (HttpRequestException exception) when (IsRefusal(exception.StatusCode))
         {
             // GitHub answers 409 or 422 without changing the branch when it cannot sync it
-            throw new RepoSyncRefusedException(
-                message: $"GitHub refused to sync the branch of {target.Fork} from {target.Upstream}; nothing was changed",
-                innerException: exception
+            return Refused(
+                target: target,
+                rule: RULE_CONFLICT,
+                message: $"GitHub refused to sync the branch {target.Branch} of {target.Fork} from {target.Upstream}; nothing was changed"
             );
         }
         catch (Exception exception) when (IsUpstreamFailure(exception))
@@ -188,27 +220,43 @@ public sealed class RepoSyncService : IRepoSyncService
             );
         }
 
+        // The merge type is upstream text, so it is only named when it is one GitHub documents
         return response.MergeType switch
         {
-            MERGE_FAST_FORWARD => Result(target: target, updated: true),
-            MERGE_NONE => Result(target: target, updated: false),
-            _ => throw new RepoSyncFailedException(
-                $"unexpected result for the sync of {target.Fork}, whose branch may not have been fast-forwarded"
+            MERGE_FAST_FORWARD => Synced(
+                target: target,
+                message: $"Fast-forwarded {target.Branch} of {target.Fork} from {target.Upstream}"
+            ),
+            MERGE_NONE => UpToDate(target),
+            MERGE_MERGE => Synced(
+                target: target,
+                message: $"Synced {target.Branch} of {target.Fork} from {target.Upstream}, but GitHub reported merge_type merge rather than fast-forward"
+            ),
+            _ => Synced(
+                target: target,
+                message: $"Synced {target.Branch} of {target.Fork} from {target.Upstream}, but GitHub did not report merge_type fast-forward"
             ),
         };
     }
 
-    private static RepoSyncResult Result(Target target, bool updated)
+    private static RepoSyncResult Synced(Target target, string message)
+    {
+        return new(Outcome: RepoSyncOutcome.Synced, Message: message, Branch: target.Branch, Rule: null);
+    }
+
+    private static RepoSyncResult UpToDate(Target target)
     {
         return new(
-            Fork: target.Fork,
-            Upstream: target.Upstream,
+            Outcome: RepoSyncOutcome.UpToDate,
+            Message: $"{target.Branch} of {target.Fork} is already up to date with {target.Upstream}",
             Branch: target.Branch,
-            Updated: updated,
-            Message: updated
-                ? $"Fast-forwarded {target.Branch} of {target.Fork} from {target.Upstream}"
-                : $"{target.Branch} of {target.Fork} is already up to date with {target.Upstream}"
+            Rule: null
         );
+    }
+
+    private static RepoSyncResult Refused(Target? target, string rule, string message)
+    {
+        return new(Outcome: RepoSyncOutcome.Refused, Message: message, Branch: target?.Branch, Rule: rule);
     }
 
     private static bool IsRefusal(HttpStatusCode? statusCode)
@@ -223,7 +271,7 @@ public sealed class RepoSyncService : IRepoSyncService
 
     [StructLayout(LayoutKind.Auto)]
     [DebuggerDisplay("{Upstream}: {DefaultBranch}")]
-    private readonly record struct ForkSource(string Upstream, string DefaultBranch);
+    private readonly record struct ForkSource(string? Upstream, string? DefaultBranch);
 
     [StructLayout(LayoutKind.Auto)]
     [DebuggerDisplay("{Fork} {Branch} <- {Upstream}")]

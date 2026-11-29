@@ -203,6 +203,7 @@ public static class GitHubSetup
     {
         return services
             .AddSingleton<IPrCreateService, PrCreateService>()
+            .AddSingleton<IForkPrCreateService, ForkPrCreateService>()
             .AddSingleton<IPrReplyService, PrReplyService>()
             .AddSingleton<IPrReviewCommentService, PrReviewCommentService>()
             .AddSingleton<IPrDiffService, PrDiffService>()

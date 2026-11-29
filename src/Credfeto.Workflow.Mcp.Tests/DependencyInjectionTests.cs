@@ -100,6 +100,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("repo_view")]
     [InlineData("repo_fork")]
     [InlineData("repo_sync")]
+    [InlineData("fork_pr_create")]
     [InlineData("auth_status")]
     [InlineData("code_search")]
     [InlineData("no_such_tool")]
@@ -696,11 +697,11 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void PrCreateTakesRepoHeadTitleBodyAndOptionalBaseAndHeadOwner()
+    public void PrCreateTakesRepoHeadTitleBodyAndOptionalBase()
     {
         JsonElement schema = this.GetTool("pr_create").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["base", "body", "head", "headOwner", "repo", "title"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["base", "body", "head", "repo", "title"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["body", "head", "repo", "title"], actual: RequiredNames(schema));
     }
 
@@ -712,6 +713,25 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "pr_create writes a pull request");
         Assert.False(tool.ProtocolTool.Annotations?.DestructiveHint, userMessage: "pr_create is not destructive");
         Assert.False(tool.ProtocolTool.Annotations?.IdempotentHint, userMessage: "pr_create is not idempotent");
+    }
+
+    [Fact]
+    public void ForkPrCreateTakesRepoHeadRepoHeadTitleBodyAndOptionalBase()
+    {
+        JsonElement schema = this.GetTool("fork_pr_create").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["base", "body", "head", "headRepo", "repo", "title"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["body", "head", "headRepo", "repo", "title"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void ForkPrCreateIsANonIdempotentNonDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("fork_pr_create");
+
+        Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "fork_pr_create writes a pull request");
+        Assert.False(tool.ProtocolTool.Annotations?.DestructiveHint, userMessage: "fork_pr_create is not destructive");
+        Assert.False(tool.ProtocolTool.Annotations?.IdempotentHint, userMessage: "fork_pr_create is not idempotent");
     }
 
     [Fact]
@@ -1184,6 +1204,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IRepoCollaboratorsService>()
             .AddMockedService<IRepoViewService>()
             .AddMockedService<IRepoForkService>()
-            .AddMockedService<IRepoSyncService>();
+            .AddMockedService<IRepoSyncService>()
+            .AddMockedService<IForkPrCreateService>();
     }
 }

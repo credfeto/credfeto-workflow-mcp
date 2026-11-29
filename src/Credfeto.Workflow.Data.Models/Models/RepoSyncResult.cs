@@ -2,6 +2,6 @@ using System.Diagnostics;
 
 namespace Credfeto.Workflow.Data.Models.Models;
 
-// Updated is false when the branch already matched the upstream, so nothing was changed
-[DebuggerDisplay("{Fork} {Branch}: Updated={Updated}")]
-public sealed record RepoSyncResult(string Fork, string Upstream, string Branch, bool Updated, string Message);
+// Branch is given once the branch to sync is known; Rule only when the outcome is Refused
+[DebuggerDisplay("{Outcome}: {Message}")]
+public sealed record RepoSyncResult(RepoSyncOutcome Outcome, string Message, string? Branch, string? Rule);

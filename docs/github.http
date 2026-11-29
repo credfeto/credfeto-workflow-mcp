@@ -408,6 +408,73 @@ Content-Type: application/json
 
 {}
 
+### REST: the fork, its parent and default branch (repo_sync)
+# fork must be true with a parent.full_name, otherwise Refused (not a fork) with nothing written; the default branch
+# is synced when no branch is given. A 404 is NotFound.
+GET {{apiBaseUrl}}repos/steward-warden/credfeto-workflow-mcp
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: compare the fork's branch with the same branch of its upstream (repo_sync)
+# merge-upstream has no fast-forward-only option, so this is read first: identical is UpToDate with nothing written,
+# ahead (the upstream has commits the fork lacks, and none the other way) is synced, anything else is Refused (not a
+# fast-forward) with no POST. A 404 means either side lacks the branch: NotFound.
+GET {{apiBaseUrl}}repos/steward-warden/credfeto-workflow-mcp/compare/main...credfeto:main?per_page=1
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: fast-forward the fork's branch from its upstream (repo_sync)
+# merge_type fast-forward is Synced and none is UpToDate; any other merge_type is still Synced, with it noted in the
+# message. A 409 or 422 is Refused (conflict), the branch unchanged.
+POST {{apiBaseUrl}}repos/steward-warden/credfeto-workflow-mcp/merge-upstream
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+Content-Type: application/json
+
+{
+  "branch": "main"
+}
+
+### REST: the head repository, which must be a fork of the target (fork_pr_create)
+# Read before anything else: fork must be true and parent.full_name the target repository, compared without regard
+# to case, otherwise the call is refused and nothing is created. The full_name returned is the fork used from then on.
+GET {{apiBaseUrl}}repos/steward-warden/credfeto-workflow-mcp
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: the head branch, checked on the fork rather than the target (fork_pr_create)
+GET {{apiBaseUrl}}repos/steward-warden/credfeto-workflow-mcp/branches/feat/193-example
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: open a draft pull request on the target from the fork's branch (fork_pr_create)
+# The head is sent as forkOwner:branch. An open pull request is only reused when its head branch and its head
+# repository's full name (pr_list headRepository) both match, so a same-named branch on another fork is never reused.
+POST {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/pulls
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+Content-Type: application/json
+
+{
+  "title": "feat(tools): an example change from a fork",
+  "head": "steward-warden:feat/193-example",
+  "base": "main",
+  "body": "## Summary\n\nAn example pull request from a fork.",
+  "draft": true
+}
+
 ### GraphQL: how many commits a head branch is ahead of and behind a base branch (branch_compare)
 # GraphQL rather than REST compare/{base}...{head}, which also returns every changed file and its patch. Both refs
 # are sent fully qualified (refs/heads/...), so neither needs path encoding and a tag of the same name is never

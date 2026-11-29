@@ -25,7 +25,7 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
         GitHubServices.ApiBaseUrl + "repos/" + FORK + "/compare/main...credfeto:main?per_page=1";
     private const string MERGE_UPSTREAM_URI = GitHubServices.ApiBaseUrl + "repos/" + FORK + "/merge-upstream";
     private const string CANNOT_FAST_FORWARD =
-        "the branch of "
+        "the branch main of "
         + FORK
         + " has commits "
         + UPSTREAM
@@ -60,11 +60,10 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
 
         Assert.Equal(
             expected: new RepoSyncResult(
-                Fork: FORK,
-                Upstream: UPSTREAM,
+                Outcome: RepoSyncOutcome.Synced,
+                Message: "Fast-forwarded main of " + FORK + " from " + UPSTREAM,
                 Branch: "main",
-                Updated: true,
-                Message: "Fast-forwarded main of " + FORK + " from " + UPSTREAM
+                Rule: null
             ),
             actual: result
         );
@@ -86,6 +85,7 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
 
         RepoSyncResult result = await this.SyncAsync(upstream: upstream, branch: "release");
 
+        Assert.Equal(expected: RepoSyncOutcome.Synced, actual: result.Outcome);
         Assert.Equal(expected: "release", actual: result.Branch);
         AssertRequest(
             request: upstream.Requests[1],
@@ -105,8 +105,15 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
 
         RepoSyncResult result = await this.SyncAsync(upstream);
 
-        Assert.False(condition: result.Updated, userMessage: "An up to date fork is not updated");
-        Assert.Equal(expected: "main of " + FORK + " is already up to date with " + UPSTREAM, actual: result.Message);
+        Assert.Equal(
+            expected: new RepoSyncResult(
+                Outcome: RepoSyncOutcome.UpToDate,
+                Message: "main of " + FORK + " is already up to date with " + UPSTREAM,
+                Branch: "main",
+                Rule: null
+            ),
+            actual: result
+        );
         Assert.Equal(expected: 2, actual: upstream.Requests.Count);
     }
 
@@ -121,7 +128,7 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
 
         RepoSyncResult result = await this.SyncAsync(upstream);
 
-        Assert.False(condition: result.Updated, userMessage: "GitHub changed nothing");
+        Assert.Equal(expected: RepoSyncOutcome.UpToDate, actual: result.Outcome);
     }
 
     [Theory]
@@ -134,11 +141,17 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
             () => Compare(status)
         );
 
-        RepoSyncRefusedException exception = await Assert.ThrowsAsync<RepoSyncRefusedException>(() =>
-            this.SyncAsync(upstream)
-        );
+        RepoSyncResult result = await this.SyncAsync(upstream);
 
-        Assert.Equal(expected: CANNOT_FAST_FORWARD, actual: exception.Message);
+        Assert.Equal(
+            expected: new RepoSyncResult(
+                Outcome: RepoSyncOutcome.Refused,
+                Message: CANNOT_FAST_FORWARD,
+                Branch: "main",
+                Rule: "not a fast-forward"
+            ),
+            actual: result
+        );
         Assert.DoesNotContain(collection: upstream.Requests, filter: static r => r.Method == HttpMethod.Post);
     }
 
@@ -149,13 +162,16 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
             Responses.Json("{\"default_branch\":\"main\",\"fork\":false,\"parent\":null}")
         );
 
-        RepoSyncRefusedException exception = await Assert.ThrowsAsync<RepoSyncRefusedException>(() =>
-            this.SyncAsync(upstream)
-        );
+        RepoSyncResult result = await this.SyncAsync(upstream);
 
         Assert.Equal(
-            expected: FORK + " is not a fork, so there is no upstream to sync from",
-            actual: exception.Message
+            expected: new RepoSyncResult(
+                Outcome: RepoSyncOutcome.Refused,
+                Message: FORK + " is not a fork, so there is no upstream to sync from; nothing was changed",
+                Branch: null,
+                Rule: "not a fork"
+            ),
+            actual: result
         );
         Assert.Single(upstream.Requests);
     }
@@ -171,13 +187,20 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
             () => Responses.Status(statusCode)
         );
 
-        RepoSyncRefusedException exception = await Assert.ThrowsAsync<RepoSyncRefusedException>(() =>
-            this.SyncAsync(upstream)
-        );
+        RepoSyncResult result = await this.SyncAsync(upstream);
 
         Assert.Equal(
-            expected: "GitHub refused to sync the branch of " + FORK + " from " + UPSTREAM + "; nothing was changed",
-            actual: exception.Message
+            expected: new RepoSyncResult(
+                Outcome: RepoSyncOutcome.Refused,
+                Message: "GitHub refused to sync the branch main of "
+                    + FORK
+                    + " from "
+                    + UPSTREAM
+                    + "; nothing was changed",
+                Branch: "main",
+                Rule: "conflict"
+            ),
+            actual: result
         );
     }
 
@@ -186,13 +209,16 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
     {
         using RecordingHttpMessageHandler upstream = Respond(static () => Responses.Status(HttpStatusCode.NotFound));
 
-        RepositoryNotFoundException exception = await Assert.ThrowsAsync<RepositoryNotFoundException>(() =>
-            this.SyncAsync(upstream)
-        );
+        RepoSyncResult result = await this.SyncAsync(upstream);
 
         Assert.Equal(
-            expected: "the repository " + FORK + " was not found, or the caller cannot see it",
-            actual: exception.Message
+            expected: new RepoSyncResult(
+                Outcome: RepoSyncOutcome.NotFound,
+                Message: "the repository " + FORK + " was not found, or the caller cannot see it",
+                Branch: null,
+                Rule: null
+            ),
+            actual: result
         );
     }
 
@@ -217,17 +243,25 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
     }
 
     [Fact]
-    public async Task AMissingBranchIsAFailureAsync()
+    public async Task AMissingBranchIsNotFoundWithoutWritingAsync()
     {
         using RecordingHttpMessageHandler upstream = Respond(
             static () => Responses.Json(FORK_JSON),
             static () => Responses.Status(HttpStatusCode.NotFound)
         );
 
-        await this.SyncFailedAsync(
-            upstream: upstream,
-            message: "the branch was not found in both " + FORK + " and " + UPSTREAM
+        RepoSyncResult result = await this.SyncAsync(upstream);
+
+        Assert.Equal(
+            expected: new RepoSyncResult(
+                Outcome: RepoSyncOutcome.NotFound,
+                Message: "the branch main was not found in both " + FORK + " and " + UPSTREAM,
+                Branch: "main",
+                Rule: null
+            ),
+            actual: result
         );
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
     }
 
     [Theory]
@@ -259,7 +293,7 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
     }
 
     [Fact]
-    public async Task AMergeThatIsNotAFastForwardIsAFailureAsync()
+    public async Task AMergeThatIsNotAFastForwardIsReportedInTheMessageAsync()
     {
         using RecordingHttpMessageHandler upstream = Respond(
             static () => Responses.Json(FORK_JSON),
@@ -267,9 +301,44 @@ public sealed class RepoSyncServiceTests : GitHubClientTestBase
             static () => Merged("merge")
         );
 
-        await this.SyncFailedAsync(
-            upstream: upstream,
-            message: "unexpected result for the sync of " + FORK + ", whose branch may not have been fast-forwarded"
+        RepoSyncResult result = await this.SyncAsync(upstream);
+
+        Assert.Equal(
+            expected: new RepoSyncResult(
+                Outcome: RepoSyncOutcome.Synced,
+                Message: "Synced main of "
+                    + FORK
+                    + " from "
+                    + UPSTREAM
+                    + ", but GitHub reported merge_type merge rather than fast-forward",
+                Branch: "main",
+                Rule: null
+            ),
+            actual: result
+        );
+    }
+
+    [Theory]
+    [InlineData("{\"merge_type\":\"squash\"}")]
+    [InlineData("{}")]
+    public async Task AnUnknownMergeTypeIsNotEchoedAsync(string json)
+    {
+        using RecordingHttpMessageHandler upstream = Respond(
+            static () => Responses.Json(FORK_JSON),
+            static () => Compare("ahead"),
+            () => Responses.Json(json)
+        );
+
+        RepoSyncResult result = await this.SyncAsync(upstream);
+
+        Assert.Equal(expected: RepoSyncOutcome.Synced, actual: result.Outcome);
+        Assert.Equal(
+            expected: "Synced main of "
+                + FORK
+                + " from "
+                + UPSTREAM
+                + ", but GitHub did not report merge_type fast-forward",
+            actual: result.Message
         );
     }
 

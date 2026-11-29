@@ -79,6 +79,7 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IWorkflowRunService>()
             .AddMockedService<IIssuePlanStatusReader>()
             .AddMockedService<IPrCreateService>()
+            .AddMockedService<IForkPrCreateService>()
             .AddMockedService<IPrEditService>()
             .AddMockedService<IPrSyncLabelsService>()
             .AddMockedService<IPrHandOffService>()

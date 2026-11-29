@@ -160,8 +160,7 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
         string head = HEAD,
         string? baseBranch = BASE,
         string title = TITLE,
-        string body = BODY,
-        string? headOwner = null
+        string body = BODY
     )
     {
         GitHubRestClient rest = new(
@@ -184,7 +183,6 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
             .CreateAsync(
                 repository: repository,
                 head: head,
-                headOwner: headOwner,
                 baseBranch: baseBranch,
                 title: title,
                 body: body,

@@ -1032,7 +1032,7 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Fast-forwards a branch of a fork from the same branch of the repository it was forked from; use it before branching from or pushing to a fork that may be behind. The fork's default branch when no branch is given. Returns the fork, the upstream, the branch and whether it was updated (false when it was already up to date). Refused, changing nothing, when the repository is not a fork or its branch has commits the upstream does not have, so it cannot be fast-forwarded"
+        "Fast-forwards a branch of a fork from the same branch of the repository it was forked from; use it before branching from or pushing to a fork that may be behind. The fork's default branch when no branch is given. Returns Synced or UpToDate (nothing written) with the branch; Refused, naming the rule and changing nothing, when the repository is not a fork, its branch has commits the upstream does not have so it cannot be fast-forwarded, or GitHub reports a conflict; NotFound when the fork or the branch does not exist or the caller cannot see it"
     )]
     public static async Task<RepoSyncResult> RepoSyncAsync(
         [Description("The fork, as owner/name")] string repo,
@@ -1045,13 +1045,7 @@ public sealed class WorkflowMcpTools
         {
             return await service.SyncAsync(repository: repo, branch: branch, cancellationToken: cancellationToken);
         }
-        catch (Exception exception)
-            when (exception
-                    is RepoSyncRefusedException
-                        or RepoSyncFailedException
-                        or RepositoryNotFoundException
-                        or ParameterValidationException
-            )
+        catch (Exception exception) when (exception is RepoSyncFailedException or ParameterValidationException)
         {
             // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
             // safe to return
@@ -1886,7 +1880,7 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Opens a draft pull request from a pushed branch and puts it on the repository's Workflow board as Development, or returns the open pull request for the branch, moving it forward to Development without changing its title or body; the title and body are checked before anything is created. Give headOwner when the branch is on a fork (for an account with no push access), so the pull request is opened on repo from that fork's branch"
+        "Opens a draft pull request from a pushed branch and puts it on the repository's Workflow board as Development, or returns the open pull request for the branch, moving it forward to Development without changing its title or body; the title and body are checked before anything is created"
     )]
     public static async Task<PrCreateResponse> PrCreateAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -1898,10 +1892,6 @@ public sealed class WorkflowMcpTools
         [Description("The pull request body, in Markdown")] string body,
         IPrCreateService service,
         [Description("The branch to merge into; the repository's default branch when not given")] string? @base = null,
-        [Description(
-            "The owner of the fork the head branch was pushed to, for a pull request from a fork; the head is a branch of repo itself when not given"
-        )]
-            string? headOwner = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -1910,7 +1900,6 @@ public sealed class WorkflowMcpTools
             return await service.CreateAsync(
                 repository: repo,
                 head: head,
-                headOwner: headOwner,
                 baseBranch: @base,
                 title: title,
                 body: body,
@@ -1921,6 +1910,52 @@ public sealed class WorkflowMcpTools
         {
             // Every one of these messages is fixed text, validated caller input or, once the pull request exists, its
             // URL, never upstream detail, so it is safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    // Not idempotent: a call for a fork branch with no open pull request creates one
+    [McpServerTool(
+        Name = "fork_pr_create",
+        Title = "Fork pull request create",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false
+    )]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Opens a draft pull request on repo from a branch pushed to a fork of it, for when the caller has no push access to repo (fork it with repo_fork first), and puts it on repo's Workflow board as Development; or returns the open pull request from that fork's branch, moving it forward to Development without changing its title or body. Refused unless headRepo is a fork of repo. The title and body are checked before anything is created, as for pr_create"
+    )]
+    public static async Task<PrCreateResponse> ForkPrCreateAsync(
+        [Description("The repository to open the pull request on, as owner/name")] string repo,
+        [Description("The fork the head branch was pushed to, as owner/name")] string headRepo,
+        [Description("The pushed branch of the fork to open the pull request from")] string head,
+        [Description(
+            "The pull request title; in credfeto and funfair-tech repositories it must be \"prefix: text\" or \"prefix(name): text\" with a lower-case prefix"
+        )]
+            string title,
+        [Description("The pull request body, in Markdown")] string body,
+        IForkPrCreateService service,
+        [Description("The branch of repo to merge into; repo's default branch when not given")] string? @base = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.CreateAsync(
+                repository: repo,
+                headRepository: headRepo,
+                head: head,
+                baseBranch: @base,
+                title: title,
+                body: body,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception) when (IsPrCreateError(exception))
+        {
+            // The same errors as pr_create: every message is fixed text, validated caller input or, once the pull
+            // request exists, its URL, never upstream detail, so it is safe to return
             throw new McpException(message: exception.Message, innerException: exception);
         }
     }
