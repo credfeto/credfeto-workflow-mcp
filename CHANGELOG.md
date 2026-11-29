@@ -100,6 +100,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - pr_checks reports a cancelled check as pending while a newer run is queued or running (#133)
 - issue_edit, pr_edit, pr_sync_labels and issue_create report failed assignments (#185)
 - Tool calls with missing or unknown parameters now return an error naming the parameter (#179)
+- pr_view: allow body to be requested together with other fields (#180)
 ### Changed
 - README: GitHub:ApiBaseUrl row now says the URL must have no query or fragment (#38)
 - SDK - Updated DotNet SDK to 11.0.100
