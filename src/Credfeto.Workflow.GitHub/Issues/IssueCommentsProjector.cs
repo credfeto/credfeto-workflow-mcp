@@ -81,6 +81,7 @@ internal sealed class IssueCommentsProjector
         return new(
             Id: this.Id(response.Id),
             Author: this.Author(response.User),
+            Association: this.Header(response.AuthorAssociation),
             CreatedAt: this.Timestamp(response.CreatedAt),
             UpdatedAt: this.Timestamp(response.UpdatedAt),
             Body: response.Body ?? throw this.Incomplete()

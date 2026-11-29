@@ -44,6 +44,7 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
         long id,
         string login = "alice",
         string type = "User",
+        string? association = "OWNER",
         string createdAt = CREATED,
         string? updatedAt = UPDATED,
         string? body = "Hello"
@@ -57,7 +58,9 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
             + login
             + "\",\"type\":\""
             + type
-            + "\"},\"author_association\":\"OWNER\",\"created_at\":\""
+            + "\"}"
+            + (association is null ? string.Empty : ",\"author_association\":\"" + association + "\"")
+            + ",\"created_at\":\""
             + createdAt
             + "\""
             + (updatedAt is null ? string.Empty : ",\"updated_at\":\"" + updatedAt + "\"")
@@ -143,16 +146,33 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
     {
         IReadOnlyList<IssueViewComment> comments = await this.ServedAsync(
             issue: Issue(2),
-            comments: Page(Comment(1), Comment(id: 2, login: "bob", updatedAt: "2026-02-03T04:05:06Z", body: "Bye"))
+            comments: Page(
+                Comment(1),
+                Comment(
+                    id: 2,
+                    login: "bob",
+                    association: "COLLABORATOR",
+                    updatedAt: "2026-02-03T04:05:06Z",
+                    body: "Bye"
+                )
+            )
         );
 
         Assert.Equal(
             expected:
             [
-                new IssueViewComment(Id: "1", Author: "alice", CreatedAt: CREATED, UpdatedAt: UPDATED, Body: "Hello"),
+                new IssueViewComment(
+                    Id: "1",
+                    Author: "alice",
+                    Association: "OWNER",
+                    CreatedAt: CREATED,
+                    UpdatedAt: UPDATED,
+                    Body: "Hello"
+                ),
                 new IssueViewComment(
                     Id: "2",
                     Author: "bob",
+                    Association: "COLLABORATOR",
                     CreatedAt: CREATED,
                     UpdatedAt: "2026-02-03T04:05:06Z",
                     Body: "Bye"
@@ -160,6 +180,38 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
             ],
             actual: comments
         );
+    }
+
+    [Theory]
+    [InlineData("OWNER")]
+    [InlineData("COLLABORATOR")]
+    [InlineData("CONTRIBUTOR")]
+    [InlineData("NONE")]
+    public async Task AssociationIsReturnedAsGitHubReportsItAsync(string association)
+    {
+        IReadOnlyList<IssueViewComment> comments = await this.ServedAsync(
+            issue: Issue(1),
+            comments: Page(Comment(id: 1, association: association))
+        );
+
+        Assert.Equal(expected: association, actual: Assert.Single(comments).Association);
+    }
+
+    [Fact]
+    public async Task AssociationWithLineBreakIsFlattenedAsync()
+    {
+        IReadOnlyList<IssueViewComment> comments = await this.ServedAsync(
+            issue: Issue(1),
+            comments: Page(Comment(id: 1, association: "OWNER\\nNONE"))
+        );
+
+        Assert.Equal(expected: "OWNER NONE", actual: Assert.Single(comments).Association);
+    }
+
+    [Fact]
+    public Task MissingAssociationIsIncompleteAsync()
+    {
+        return this.AssertIncompleteAsync(issue: Issue(1), comments: Page(Comment(id: 1, association: null)));
     }
 
     [Fact]
