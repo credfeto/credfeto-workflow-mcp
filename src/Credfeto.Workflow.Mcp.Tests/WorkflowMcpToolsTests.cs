@@ -1334,6 +1334,9 @@ public sealed class WorkflowMcpToolsTests : TestBase
             new WorkflowBoardNotFoundException("no Workflow board"),
             new WorkflowBoardAmbiguousException("more than one Workflow board"),
             new WorkflowBoardInvalidException("unexpected project id/number"),
+            new WorkflowBoardProvisionFailedException(
+                "could not create the Workflow board for " + REPOSITORY + ": createProjectV2 failed"
+            ),
             new WorkflowStatusFieldNotFoundException("no Status field"),
             new StatusFieldReadFailedException("could not read the status fields of project 7"),
             new StatusOptionMissingException("no Not Started option"),
@@ -2066,6 +2069,9 @@ public sealed class WorkflowMcpToolsTests : TestBase
             new WorkflowBoardNotFoundException("no Workflow board"),
             new WorkflowBoardAmbiguousException("more than one Workflow board"),
             new WorkflowBoardInvalidException("unexpected project id/number"),
+            new WorkflowBoardProvisionFailedException(
+                "could not create the Workflow board for " + REPOSITORY + ": createProjectV2 failed"
+            ),
             new WorkflowStatusFieldNotFoundException("no Status field"),
             new StatusFieldReadFailedException("could not read the status fields of project 7"),
             new StatusOptionMissingException("no Development option"),

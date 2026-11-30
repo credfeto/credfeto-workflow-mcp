@@ -205,6 +205,37 @@ public sealed class GitHubOptionsValidatorTests : TestBase
         );
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("credfeto")]
+    [InlineData("credfeto,steward-warden")]
+    [InlineData("a,b1,c-d")]
+    public void ValidBoardWritersSucceed(string writers)
+    {
+        ValidateOptionsResult result = this.ValidateBoardWriters(writers);
+
+        Assert.True(condition: result.Succeeded, userMessage: result.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData(",")]
+    [InlineData("credfeto, ")]
+    [InlineData("credfeto,credfeto")]
+    [InlineData("credfeto,CredFeto")]
+    [InlineData("cred feto")]
+    [InlineData("cred.feto")]
+    [InlineData("credfeto/x")]
+    [InlineData("credfeto\n")]
+    public void InvalidBoardWritersFail(string writers)
+    {
+        ValidateOptionsResult result = this.ValidateBoardWriters(writers);
+
+        Assert.Equal(
+            expected: "GitHub:Board:Writers must only list GitHub logins, each listed once, with no blank entries.",
+            actual: result.FailureMessage
+        );
+    }
+
     [Fact]
     public void InvalidApiBaseUrlIsReportedBeforeUpstreamBasePath()
     {
@@ -236,6 +267,19 @@ public sealed class GitHubOptionsValidatorTests : TestBase
             {
                 ApiBaseUrl = new Uri("https://api.github.com/"),
                 Board = new GitHubBoardOptions { Token = token },
+            }
+        );
+    }
+
+    // An empty string is no writers; otherwise the logins are separated by commas, so blank entries can be listed
+    private ValidateOptionsResult ValidateBoardWriters(string writers)
+    {
+        return this._validator.Validate(
+            name: null,
+            options: new GitHubOptions
+            {
+                ApiBaseUrl = new Uri("https://api.github.com/"),
+                Board = new GitHubBoardOptions { Writers = writers.Length == 0 ? [] : writers.Split(',') },
             }
         );
     }

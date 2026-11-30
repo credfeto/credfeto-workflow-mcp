@@ -19,6 +19,7 @@ public sealed class PrCreateService : IPrCreateService
         IWorkflowStatusResolver statusResolver,
         IWorkflowBoardReader boardReader,
         IBoardWriter boardWriter,
+        IBoardFallbackWriter boardFallbackWriter,
         IPullRequestListService pullRequestList
     )
     {
@@ -29,6 +30,7 @@ public sealed class PrCreateService : IPrCreateService
             statusResolver: statusResolver,
             boardReader: boardReader,
             boardWriter: boardWriter,
+            boardFallbackWriter: boardFallbackWriter,
             pullRequestList: pullRequestList
         );
     }

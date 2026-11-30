@@ -63,6 +63,7 @@ public abstract class ForkPrCreateServiceTestBase : PrCreateServiceTestBase
             statusResolver: this.StatusResolver,
             boardReader: this.BoardReader,
             boardWriter: this.BoardWriter,
+            boardFallbackWriter: this.BoardFallbackWriter,
             pullRequestList: this.PullRequestList
         );
 
