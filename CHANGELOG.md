@@ -10,6 +10,19 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+### Added
+### Fixed
+### Changed
+### Deprecated
+### Removed
+### Deployment Changes
+
+<!--
+Releases that have at least been deployed to staging, BUT NOT necessarily released to live.  Changes should be moved from [Unreleased] into here as they are merged into the appropriate release branch
+-->
+
+## [0.0.1] - 2026-11-30
+### Security
 - Moved to .NET 11 rc.3 SDK so NativeAOT compiler no longer hits GHSA-p3jp-9v83-76w9 (#90)
 ### Added
 - Dockerfile for building and running the MCP server
@@ -111,12 +124,5 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The leak check allows placeholder values such as changeme and REDACTED, so templates pass (#185)
 - Tool tests compare tool names read from [McpServerTool] methods, not a counted total (#164)
 - issue_edit and pr_edit refuse assignSelf when another user already holds the item (#129)
-### Deprecated
-### Removed
-### Deployment Changes
-
-<!--
-Releases that have at least been deployed to staging, BUT NOT necessarily released to live.  Changes should be moved from [Unreleased] into here as they are merged into the appropriate release branch
--->
 
 ## [0.0.0] - Project created
