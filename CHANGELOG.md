@@ -11,7 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ## [Unreleased]
 ### Security
 ### Added
-- Create and link missing Workflow project with board token and Board:Writers collaborators
+- Issue, PR and fork PR creation now create and link a missing Workflow project via the board token
 ### Fixed
 ### Changed
 ### Deprecated
