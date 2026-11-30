@@ -87,7 +87,7 @@ public sealed class IssueCreateServiceBoardTokenTests : IssueCreateServiceTestBa
     }
 
     [Fact]
-    public async Task WithNoBoardTokenABoardTheCallerCannotSeeFailsAsBeforeAsync()
+    public async Task WithNoBoardTokenAMissingBoardSaysHowToLetTheServerCreateItAsync()
     {
         WorkflowBoardNotFoundException failure = new("no project titled Workflow");
         this.CallerResolveFailsWith(failure);
@@ -97,7 +97,11 @@ public sealed class IssueCreateServiceBoardTokenTests : IssueCreateServiceTestBa
             this.CreateAsync(upstream: upstream)
         );
 
-        Assert.Same(expected: failure, actual: exception);
+        Assert.Equal(
+            expected: "no project titled Workflow; configure GitHub:Board:Token so the server can create the Workflow board",
+            actual: exception.Message
+        );
+        Assert.Same(expected: failure, actual: exception.InnerException);
         Assert.Empty(upstream.Requests);
         await this.DidNotUseTheBoardTokenAsync();
     }

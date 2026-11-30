@@ -2681,6 +2681,7 @@ public sealed class WorkflowMcpTools
                 or WorkflowBoardNotFoundException
                 or WorkflowBoardAmbiguousException
                 or WorkflowBoardInvalidException
+                or WorkflowBoardProvisionFailedException
                 or WorkflowStatusFieldNotFoundException
                 or StatusFieldReadFailedException
                 or StatusOptionMissingException

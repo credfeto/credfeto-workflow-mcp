@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Credfeto.Workflow.GitHub.Http;
+using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Microsoft.Extensions.Options;
 
 namespace Credfeto.Workflow.GitHub.Configuration;
@@ -25,6 +27,13 @@ public sealed class GitHubOptionsValidator : IValidateOptions<GitHubOptions>
             );
         }
 
+        if (!AreValidWriters(options.Board.Writers))
+        {
+            return ValidateOptionsResult.Fail(
+                "GitHub:Board:Writers must only list GitHub logins, each listed once, with no blank entries."
+            );
+        }
+
         ValidateOptionsResult apiBaseUrlResult = ValidateApiBaseUrl(options.ApiBaseUrl);
 
         return apiBaseUrlResult.Failed ? apiBaseUrlResult : ValidateUpstreamBasePath(options.UpstreamBasePath);
@@ -33,6 +42,14 @@ public sealed class GitHubOptionsValidator : IValidateOptions<GitHubOptions>
     private static bool IsValidBoardToken(string? token)
     {
         return token is null || token.Length != 0 && token.All(static c => c is > ' ' and <= '~');
+    }
+
+    // GitHub logins are case-insensitive, so two spellings of the same login are a duplicate
+    private static bool AreValidWriters(IReadOnlyList<string> writers)
+    {
+        HashSet<string> seen = [with(StringComparer.OrdinalIgnoreCase)];
+
+        return writers.All(writer => GitHubNames.IsLogin(writer) && seen.Add(writer));
     }
 
     private static ValidateOptionsResult ValidateUpstreamBasePath(string? upstreamBasePath)

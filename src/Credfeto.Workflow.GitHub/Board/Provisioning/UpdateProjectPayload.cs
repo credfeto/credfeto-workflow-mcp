@@ -1,0 +1,7 @@
+using System.Diagnostics;
+using System.Text.Json.Serialization;
+
+namespace Credfeto.Workflow.GitHub.Board.Provisioning;
+
+[DebuggerDisplay("Project={ProjectV2}")]
+internal sealed record UpdateProjectPayload([property: JsonPropertyName("projectV2")] GraphQlNode? ProjectV2);

@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
+using Credfeto.Workflow.GitHub.Board;
 using Credfeto.Workflow.GitHub.Branches;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
@@ -43,6 +44,12 @@ internal sealed partial class PullRequestOpener
 
     private static readonly int DevelopmentIndex = IndexOfState(WorkflowStates.DEVELOPMENT);
 
+    private const string BOARD_TOKEN_NOTE =
+        "the caller's token could not put the pull request on the Workflow board, so the server's board token added it as Not Started";
+
+    private const string CREATED_SUFFIX = "the pull request was already created";
+
+    private readonly IBoardFallbackWriter _boardFallbackWriter;
     private readonly IBoardWriter _boardWriter;
     private readonly IWorkflowBoardReader _boardReader;
     private readonly IWorkflowBoardResolver _boardResolver;
@@ -58,6 +65,7 @@ internal sealed partial class PullRequestOpener
         IWorkflowStatusResolver statusResolver,
         IWorkflowBoardReader boardReader,
         IBoardWriter boardWriter,
+        IBoardFallbackWriter boardFallbackWriter,
         IPullRequestListService pullRequestList
     )
     {
@@ -67,6 +75,7 @@ internal sealed partial class PullRequestOpener
         this._statusResolver = statusResolver;
         this._boardReader = boardReader;
         this._boardWriter = boardWriter;
+        this._boardFallbackWriter = boardFallbackWriter;
         this._pullRequestList = pullRequestList;
     }
 
@@ -108,21 +117,12 @@ internal sealed partial class PullRequestOpener
     {
         await this.CheckLeaksAsync(pullRequest: pullRequest, cancellationToken: cancellationToken);
 
-        // The board is resolved before anything is written, so a repository with no Workflow board fails here and
-        // leaves no pull request behind
-        WorkflowProject project = await this._boardResolver.ResolveAsync(
-            repository: pullRequest.Repository,
+        // The board is resolved before anything is written, so a board that cannot be used fails here and leaves no
+        // pull request behind; one the board token has to create is created after the pull request
+        CallerBoard? board = await this.ResolveBoardAsync(
+            pullRequest: pullRequest,
             cancellationToken: cancellationToken
         );
-
-        ResolvedStatusOption option = await this._statusResolver.ResolveAsync(
-            repository: pullRequest.Repository,
-            project: project,
-            state: WorkflowStates.DEVELOPMENT,
-            cancellationToken: cancellationToken
-        );
-
-        BoardTarget board = new(Project: project, Option: option);
 
         // An open pull request for the head is reused as it is, so its base is never resolved or compared
         ExistingPullRequest? existing = await this.FindOpenAsync(
@@ -152,6 +152,26 @@ internal sealed partial class PullRequestOpener
             },
             board: board,
             cancellationToken: cancellationToken
+        );
+    }
+
+    private ValueTask<CallerBoard?> ResolveBoardAsync(NewPullRequest pullRequest, CancellationToken cancellationToken)
+    {
+        return CallerBoardResolver.ResolveAsync(
+            boardResolver: this._boardResolver,
+            statusResolver: this._statusResolver,
+            boardFallbackWriter: this._boardFallbackWriter,
+            repository: pullRequest.Repository,
+            state: WorkflowStates.DEVELOPMENT,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    private bool CanUseBoardToken(Exception exception)
+    {
+        return CallerBoardResolver.CanUseBoardToken(
+            boardFallbackWriter: this._boardFallbackWriter,
+            exception: exception
         );
     }
 
@@ -370,16 +390,21 @@ internal sealed partial class PullRequestOpener
     private async ValueTask<PrCreateResponse> ExistingAsync(
         NewPullRequest pullRequest,
         ExistingPullRequest existing,
-        BoardTarget board,
+        CallerBoard? board,
         CancellationToken cancellationToken
     )
     {
-        await this.AdvanceExistingAsync(
-            pullRequest: pullRequest,
-            existing: existing,
-            board: board,
-            cancellationToken: cancellationToken
-        );
+        // The board token only ever adds a new item as Not Started, so a pull request already open is left where it is
+        // when the caller's token cannot reach the board
+        if (board is { } callerBoard)
+        {
+            await this.AdvanceExistingAsync(
+                pullRequest: pullRequest,
+                existing: existing,
+                board: callerBoard,
+                cancellationToken: cancellationToken
+            );
+        }
 
         return new(
             Url: existing.Url,
@@ -392,7 +417,7 @@ internal sealed partial class PullRequestOpener
     private async ValueTask AdvanceExistingAsync(
         NewPullRequest pullRequest,
         ExistingPullRequest existing,
-        BoardTarget board,
+        CallerBoard board,
         CancellationToken cancellationToken
     )
     {
@@ -468,7 +493,7 @@ internal sealed partial class PullRequestOpener
 
     private async ValueTask<PrCreateResponse> CreateNewAsync(
         NewPullRequest pullRequest,
-        BoardTarget board,
+        CallerBoard? board,
         CancellationToken cancellationToken
     )
     {
@@ -500,18 +525,77 @@ internal sealed partial class PullRequestOpener
             );
         }
 
-        CreatedPullRequest created = Created(response.HtmlUrl ?? string.Empty);
+        CreatedPullRequest created = Created(url: response.HtmlUrl ?? string.Empty, nodeId: response.NodeId);
 
-        await this.PutOnBoardAsync(
+        string? note = await this.PutNewOnBoardAsync(
             pullRequest: pullRequest,
-            number: created.Number,
-            url: created.Url,
+            created: created,
             board: board,
-            suffix: "the pull request was already created",
             cancellationToken: cancellationToken
         );
 
-        return new(Url: created.Url, Created: true, Note: null);
+        return new(Url: created.Url, Created: true, Note: note);
+    }
+
+    // Returns the note to give the caller when the board token was needed
+    private async ValueTask<string?> PutNewOnBoardAsync(
+        NewPullRequest pullRequest,
+        CreatedPullRequest created,
+        CallerBoard? board,
+        CancellationToken cancellationToken
+    )
+    {
+        if (board is { } callerBoard)
+        {
+            try
+            {
+                await this.SetStatusAsync(
+                    pullRequest: pullRequest,
+                    number: created.Number,
+                    board: callerBoard,
+                    cancellationToken: cancellationToken
+                );
+
+                return null;
+            }
+            catch (Exception exception) when (IsBoardFailure(exception))
+            {
+                if (!this.CanUseBoardToken(exception))
+                {
+                    throw BoardFailure(url: created.Url, suffix: CREATED_SUFFIX, exception: exception);
+                }
+            }
+        }
+
+        await this.AddWithBoardTokenAsync(
+            pullRequest: pullRequest,
+            created: created,
+            cancellationToken: cancellationToken
+        );
+
+        return BOARD_TOKEN_NOTE;
+    }
+
+    private async ValueTask AddWithBoardTokenAsync(
+        NewPullRequest pullRequest,
+        CreatedPullRequest created,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            // A missing node id is refused by the writer like any other invalid one
+            await this._boardFallbackWriter.AddAsNotStartedAsync(
+                repository: pullRequest.Repository,
+                contentNodeId: created.NodeId ?? string.Empty,
+                url: created.Url,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (BoardWriteException exception)
+        {
+            throw BoardFailure(url: created.Url, suffix: CREATED_SUFFIX, exception: exception);
+        }
     }
 
     // GitHub names a fork's branch as owner:branch; GitHubNames.Repository guarantees the fork has an owner
@@ -526,7 +610,7 @@ internal sealed partial class PullRequestOpener
     // meanwhile, so the open pull requests are listed again before the failure is reported
     private async ValueTask<PrCreateResponse> RecoverAsync(
         NewPullRequest pullRequest,
-        BoardTarget board,
+        CallerBoard? board,
         Exception failure,
         CancellationToken cancellationToken
     )
@@ -559,11 +643,11 @@ internal sealed partial class PullRequestOpener
         );
     }
 
-    private static CreatedPullRequest Created(string url)
+    private static CreatedPullRequest Created(string url, string? nodeId)
     {
         if (CreatedItemUrl.TryParse(pattern: PullRequestUrl(), url: url, out Uri? uri, out int number))
         {
-            return new(Url: uri, Number: number);
+            return new(Url: uri, Number: number, NodeId: nodeId);
         }
 
         // The pull request may exist, so what GitHub returned is named, on one line, rather than lost
@@ -577,22 +661,17 @@ internal sealed partial class PullRequestOpener
         NewPullRequest pullRequest,
         int number,
         Uri url,
-        BoardTarget board,
+        CallerBoard board,
         string suffix,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            await this._boardWriter.SetItemStatusAsync(
-                owner: pullRequest.Owner,
-                repo: pullRequest.Name,
-                kind: WorkItemKind.PULL_REQUEST,
+            await this.SetStatusAsync(
+                pullRequest: pullRequest,
                 number: number,
-                project: board.Project,
-                fieldId: board.Option.FieldId,
-                fieldName: board.Option.FieldName,
-                optionId: board.Option.OptionId,
+                board: board,
                 cancellationToken: cancellationToken
             );
         }
@@ -600,6 +679,26 @@ internal sealed partial class PullRequestOpener
         {
             throw BoardFailure(url: url, suffix: suffix, exception: exception);
         }
+    }
+
+    private ValueTask SetStatusAsync(
+        NewPullRequest pullRequest,
+        int number,
+        CallerBoard board,
+        CancellationToken cancellationToken
+    )
+    {
+        return this._boardWriter.SetItemStatusAsync(
+            owner: pullRequest.Owner,
+            repo: pullRequest.Name,
+            kind: WorkItemKind.PULL_REQUEST,
+            number: number,
+            project: board.Project,
+            fieldId: board.Option.FieldId,
+            fieldName: board.Option.FieldName,
+            optionId: board.Option.OptionId,
+            cancellationToken: cancellationToken
+        );
     }
 
     private static PrCreateBoardWriteException BoardFailure(Uri url, string suffix, Exception exception)
@@ -643,12 +742,8 @@ internal sealed partial class PullRequestOpener
     );
 
     [StructLayout(LayoutKind.Auto)]
-    [DebuggerDisplay("{Option.OptionId}")]
-    private readonly record struct BoardTarget(WorkflowProject Project, ResolvedStatusOption Option);
-
-    [StructLayout(LayoutKind.Auto)]
     [DebuggerDisplay("{Url}")]
-    private readonly record struct CreatedPullRequest(Uri Url, int Number);
+    private readonly record struct CreatedPullRequest(Uri Url, int Number, string? NodeId);
 
     [StructLayout(LayoutKind.Auto)]
     [DebuggerDisplay("{Url}")]

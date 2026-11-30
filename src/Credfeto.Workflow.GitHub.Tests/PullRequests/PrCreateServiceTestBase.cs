@@ -47,6 +47,7 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
         this.StatusResolver = GetSubstitute<IWorkflowStatusResolver>();
         this.BoardReader = GetSubstitute<IWorkflowBoardReader>();
         this.BoardWriter = GetSubstitute<IBoardWriter>();
+        this.BoardFallbackWriter = GetSubstitute<IBoardFallbackWriter>();
         this.PullRequestList = GetSubstitute<IPullRequestListService>();
 
         this.LeakChecker.CheckRepositoryReferencesAsync(
@@ -77,6 +78,8 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
     protected IWorkflowBoardReader BoardReader { get; }
 
     protected IBoardWriter BoardWriter { get; }
+
+    protected IBoardFallbackWriter BoardFallbackWriter { get; }
 
     protected IPullRequestListService PullRequestList { get; }
 
@@ -176,6 +179,7 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
             statusResolver: this.StatusResolver,
             boardReader: this.BoardReader,
             boardWriter: this.BoardWriter,
+            boardFallbackWriter: this.BoardFallbackWriter,
             pullRequestList: this.PullRequestList
         );
 

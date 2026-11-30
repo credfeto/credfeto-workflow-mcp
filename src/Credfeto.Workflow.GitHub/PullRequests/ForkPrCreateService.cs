@@ -25,6 +25,7 @@ public sealed class ForkPrCreateService : IForkPrCreateService
         IWorkflowStatusResolver statusResolver,
         IWorkflowBoardReader boardReader,
         IBoardWriter boardWriter,
+        IBoardFallbackWriter boardFallbackWriter,
         IPullRequestListService pullRequestList
     )
     {
@@ -36,6 +37,7 @@ public sealed class ForkPrCreateService : IForkPrCreateService
             statusResolver: statusResolver,
             boardReader: boardReader,
             boardWriter: boardWriter,
+            boardFallbackWriter: boardFallbackWriter,
             pullRequestList: pullRequestList
         );
     }

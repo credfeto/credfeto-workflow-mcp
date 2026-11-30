@@ -190,8 +190,8 @@ public sealed class IssueCreateService : IIssueCreateService
 
         IReadOnlyList<string> assignees = await this.AssigneesAsync(issue: issue, cancellationToken: cancellationToken);
 
-        // The board is resolved before anything is written, so a repository with no Workflow board fails here and
-        // leaves no issue behind
+        // The board is resolved before anything is written, so a board that cannot be used fails here and leaves no
+        // issue behind; one the board token has to create is created after the issue
         CallerBoard? board = await this.ResolveBoardAsync(issue: issue, cancellationToken: cancellationToken);
 
         await this.EnsureLabelsExistAsync(issue: issue, cancellationToken: cancellationToken);
@@ -275,39 +275,24 @@ public sealed class IssueCreateService : IIssueCreateService
         }
     }
 
-    // Null means the caller's token was refused the board but the board token can see it and its Not Started option
-    private async ValueTask<CallerBoard?> ResolveBoardAsync(NewIssue issue, CancellationToken cancellationToken)
+    private ValueTask<CallerBoard?> ResolveBoardAsync(NewIssue issue, CancellationToken cancellationToken)
     {
-        try
-        {
-            WorkflowProject project = await this._boardResolver.ResolveAsync(
-                repository: issue.Repository,
-                cancellationToken: cancellationToken
-            );
-
-            ResolvedStatusOption option = await this._statusResolver.ResolveAsync(
-                repository: issue.Repository,
-                project: project,
-                state: WorkflowStates.NOT_STARTED,
-                cancellationToken: cancellationToken
-            );
-
-            return new CallerBoard(Project: project, Option: option);
-        }
-        catch (Exception exception) when (this.CanUseBoardToken(exception))
-        {
-            await this._boardFallbackWriter.CheckNotStartedAsync(
-                repository: issue.Repository,
-                cancellationToken: cancellationToken
-            );
-
-            return null;
-        }
+        return CallerBoardResolver.ResolveAsync(
+            boardResolver: this._boardResolver,
+            statusResolver: this._statusResolver,
+            boardFallbackWriter: this._boardFallbackWriter,
+            repository: issue.Repository,
+            state: WorkflowStates.NOT_STARTED,
+            cancellationToken: cancellationToken
+        );
     }
 
     private bool CanUseBoardToken(Exception exception)
     {
-        return this._boardFallbackWriter.IsConfigured && BoardPermissionFailures.IsPermissionFailure(exception);
+        return CallerBoardResolver.CanUseBoardToken(
+            boardFallbackWriter: this._boardFallbackWriter,
+            exception: exception
+        );
     }
 
     private async ValueTask CheckLeaksAsync(NewIssue issue, CancellationToken cancellationToken)
@@ -633,8 +618,4 @@ public sealed class IssueCreateService : IIssueCreateService
     [StructLayout(LayoutKind.Auto)]
     [DebuggerDisplay("{Url}")]
     private readonly record struct CreatedIssue(Uri Url, int Number, string? NodeId, IReadOnlyList<string> Assignees);
-
-    [StructLayout(LayoutKind.Auto)]
-    [DebuggerDisplay("{Project.Number}: {Option.OptionId}")]
-    private readonly record struct CallerBoard(WorkflowProject Project, ResolvedStatusOption Option);
 }
