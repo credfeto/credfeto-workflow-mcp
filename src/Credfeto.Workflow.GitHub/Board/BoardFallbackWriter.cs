@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Workflow.GitHub.Board.LoggingExtensions;
+using Credfeto.Workflow.GitHub.Board.Provisioning;
 using Credfeto.Workflow.GitHub.Cache;
 using Credfeto.Workflow.GitHub.Configuration;
 using Credfeto.Workflow.GitHub.Interfaces;
@@ -18,7 +19,7 @@ using Microsoft.Extensions.Options;
 namespace Credfeto.Workflow.GitHub.Board;
 
 // Every request goes through the board client, so it only ever reads the repository's Workflow project and its Status
-// field, and only ever adds an item and sets it to Not Started
+// field, adds an item and sets it to Not Started, and creates the Workflow project when the repository has none
 [DebuggerDisplay("IsConfigured: {IsConfigured}")]
 public sealed class BoardFallbackWriter : IBoardFallbackWriter
 {
@@ -26,10 +27,12 @@ public sealed class BoardFallbackWriter : IBoardFallbackWriter
     private readonly ILogger<BoardFallbackWriter> _logger;
     private readonly IOptions<GitHubOptions> _options;
     private readonly IWorkflowBoardResolver _boardResolver;
+    private readonly WorkflowBoardProvisioner _provisioner;
     private readonly IWorkflowStatusResolver _statusResolver;
 
     public BoardFallbackWriter(
         IGitHubGraphQlClient graphQlClient,
+        IWorkflowBoardResolver callerResolver,
         IOptions<GitHubOptions> options,
         ILogger<BoardFallbackWriter> logger
     )
@@ -41,15 +44,44 @@ public sealed class BoardFallbackWriter : IBoardFallbackWriter
         UncachedRepositoryProjectCache cache = new();
         this._boardResolver = new WorkflowBoardResolver(graphQlClient: graphQlClient, cache: cache);
         this._statusResolver = new WorkflowStatusResolver(graphQlClient: graphQlClient, cache: cache);
+        this._provisioner = new(
+            graphQlClient: graphQlClient,
+            callerResolver: callerResolver,
+            boardResolver: this._boardResolver,
+            options: options
+        );
     }
 
     public bool IsConfigured => this._options.Value.Board.IsConfigured;
 
     public async ValueTask CheckNotStartedAsync(string repository, CancellationToken cancellationToken)
     {
-        await this.ResolveNotStartedAsync(repository: repository, cancellationToken: cancellationToken);
+        string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
 
-        this._logger.LogResolvedWithBoardToken(repository);
+        WorkflowProject project;
+
+        try
+        {
+            project = await this._boardResolver.ResolveAsync(
+                repository: validRepository,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (WorkflowBoardNotFoundException)
+        {
+            // The board is only created once the item exists, so a failed create still gives the caller its URL
+            this._logger.LogBoardMissing(validRepository);
+
+            return;
+        }
+
+        _ = await this.ResolveNotStartedOptionAsync(
+            repository: validRepository,
+            project: project,
+            cancellationToken: cancellationToken
+        );
+
+        this._logger.LogResolvedWithBoardToken(validRepository);
     }
 
     public async ValueTask AddAsNotStartedAsync(
@@ -86,6 +118,11 @@ public sealed class BoardFallbackWriter : IBoardFallbackWriter
 
             this._logger.LogAddedWithBoardToken(url: url, projectNumber: project.Number);
         }
+        catch (WorkflowBoardProvisionFailedException exception)
+        {
+            // The message names the failed step in fixed text, so the caller learns which part of the create failed
+            throw new BoardWriteException(message: exception.Message, innerException: exception);
+        }
         catch (Exception exception) when (IsBoardFailure(exception))
         {
             // The upstream detail stays in the inner exception for diagnostics; callers only see the fixed message
@@ -103,19 +140,71 @@ public sealed class BoardFallbackWriter : IBoardFallbackWriter
     {
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
 
-        WorkflowProject project = await this._boardResolver.ResolveAsync(
+        WorkflowProject project = await this.ResolveOrProvisionAsync(
             repository: validRepository,
             cancellationToken: cancellationToken
         );
 
-        ResolvedStatusOption option = await this._statusResolver.ResolveAsync(
+        ResolvedStatusOption option = await this.ResolveNotStartedOptionAsync(
             repository: validRepository,
             project: project,
-            state: WorkflowStates.NOT_STARTED,
             cancellationToken: cancellationToken
         );
 
         return (project, option);
+    }
+
+    private ValueTask<ResolvedStatusOption> ResolveNotStartedOptionAsync(
+        string repository,
+        WorkflowProject project,
+        CancellationToken cancellationToken
+    )
+    {
+        return this._statusResolver.ResolveAsync(
+            repository: repository,
+            project: project,
+            state: WorkflowStates.NOT_STARTED,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    private async ValueTask<WorkflowProject> ResolveOrProvisionAsync(
+        string repository,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await this._boardResolver.ResolveAsync(repository: repository, cancellationToken: cancellationToken);
+        }
+        catch (WorkflowBoardNotFoundException)
+        {
+            ProvisionedBoard board = await this._provisioner.ProvisionAsync(
+                repository: repository,
+                cancellationToken: cancellationToken
+            );
+
+            this.LogProvisioned(repository: repository, board: board);
+
+            return board.Project;
+        }
+    }
+
+    private void LogProvisioned(string repository, ProvisionedBoard board)
+    {
+        foreach (string login in board.UnknownWriters)
+        {
+            this._logger.LogWriterNotFound(login: login, repository: repository);
+        }
+
+        if (board.Created)
+        {
+            this._logger.LogCreatedWithBoardToken(
+                repository: repository,
+                owner: board.Project.Owner,
+                projectNumber: board.Project.Number
+            );
+        }
     }
 
     private async ValueTask<string> AddItemAsync(

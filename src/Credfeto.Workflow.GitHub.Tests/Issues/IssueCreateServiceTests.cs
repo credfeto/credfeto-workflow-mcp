@@ -280,7 +280,13 @@ public sealed class IssueCreateServiceTests : IssueCreateServiceTestBase
             this.CreateAsync(upstream: upstream)
         );
 
-        Assert.Same(expected: failure, actual: exception);
+        Assert.Equal(
+            expected: "no Workflow board for "
+                + REPOSITORY
+                + "; configure GitHub:Board:Token so the server can create the Workflow board",
+            actual: exception.Message
+        );
+        Assert.Same(expected: failure, actual: exception.InnerException);
         Assert.Empty(upstream.Requests);
         await this.DidNotWriteTheBoardAsync();
     }

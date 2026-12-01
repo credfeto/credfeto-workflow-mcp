@@ -15,7 +15,7 @@ namespace Credfeto.Workflow.GitHub.Board;
 
 public sealed partial class WorkflowBoardResolver : IWorkflowBoardResolver
 {
-    private const string WORKFLOW_BOARD_TITLE = "Workflow";
+    internal const string WORKFLOW_BOARD_TITLE = "Workflow";
 
     // GitHub returns at most 100 projects per page, so this allows 10,000 linked projects before giving up
     private const int MAX_PAGES = 100;
@@ -163,7 +163,7 @@ public sealed partial class WorkflowBoardResolver : IWorkflowBoardResolver
         };
     }
 
-    private static WorkflowProject ToProject(ProjectNode node, string repository)
+    internal static WorkflowProject ToProject(ProjectNode node, string repository)
     {
         if (node.Id is null || node.Number is not >= 0 || !BoardMutations.IsNodeId(node.Id))
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +20,8 @@ internal static class GitHubServices
         TimeSpan? attemptTimeout = null,
         string? apiVersion = null,
         string? upstreamBasePath = null,
-        string? boardToken = null
+        string? boardToken = null,
+        IReadOnlyList<string>? boardWriters = null
     )
     {
         List<KeyValuePair<string, string?>> settings = [new(key: "GitHub:ApiBaseUrl", value: apiBaseUrl)];
@@ -37,6 +39,16 @@ internal static class GitHubServices
         if (boardToken is not null)
         {
             settings.Add(new(key: "GitHub:Board:Token", value: boardToken));
+        }
+
+        // A list binds from indexed keys, as environment variables such as GitHub__Board__Writers__0 provide it
+        IReadOnlyList<string> writers = boardWriters ?? [];
+
+        for (int index = 0; index < writers.Count; ++index)
+        {
+            settings.Add(
+                new(key: "GitHub:Board:Writers:" + index.ToString(CultureInfo.InvariantCulture), value: writers[index])
+            );
         }
 
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();

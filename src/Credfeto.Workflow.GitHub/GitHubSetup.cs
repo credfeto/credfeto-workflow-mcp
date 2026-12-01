@@ -49,6 +49,7 @@ public static class GitHubSetup
     public const string LogStorageHttpClientName = "GitHubLogStorage";
 
     // Carries the server's board token rather than the caller's, and is only used to add a new item as Not Started
+    // and to create the Workflow board when the repository has none
     public const string BoardHttpClientName = "GitHubBoard";
 
     private const string USER_AGENT = "credfeto-workflow-mcp";
@@ -246,6 +247,7 @@ public static class GitHubSetup
                     httpClientName: BoardHttpClientName,
                     logger: serviceProvider.GetRequiredService<ILogger<GitHubGraphQlClient>>()
                 ),
+                callerResolver: serviceProvider.GetRequiredService<IWorkflowBoardResolver>(),
                 options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>(),
                 logger: serviceProvider.GetRequiredService<ILogger<BoardFallbackWriter>>()
             ))

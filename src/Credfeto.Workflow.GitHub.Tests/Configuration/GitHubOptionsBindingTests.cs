@@ -120,6 +120,38 @@ public sealed class GitHubOptionsBindingTests : TestBase
     }
 
     [Fact]
+    public async Task BoardWritersAreEmptyWhenNotConfiguredAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build();
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Empty(options.Board.Writers);
+    }
+
+    [Fact]
+    public async Task BoardWritersAreBoundFromGitHubBoardSectionAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(
+            boardWriters: ["credfeto", "steward-warden"]
+        );
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Equal(expected: ["credfeto", "steward-warden"], actual: options.Board.Writers);
+    }
+
+    [Fact]
+    public async Task InvalidBoardWritersFailValidationAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(boardWriters: ["credfeto", "credfeto"]);
+
+        IOptions<GitHubOptions> options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>();
+
+        Assert.Throws<OptionsValidationException>(() => options.Value);
+    }
+
+    [Fact]
     public async Task InvalidUpstreamBasePathFailsValidationAsync()
     {
         await using ServiceProvider serviceProvider = GitHubServices.Build(upstreamBasePath: "api/v3");
