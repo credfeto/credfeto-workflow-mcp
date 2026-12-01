@@ -349,6 +349,25 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
     }
 
     [Fact]
+    public async Task AFailedBoardWriteForAnExistingPullRequestIsReportedAsync()
+    {
+        this.OpenPullRequests(Entry());
+        this.BoardStatus(state: BoardItemState.NOT_ON_BOARD, name: null);
+        this.BoardWriteThrows(new HttpRequestException("boom"));
+        using RecordingHttpMessageHandler upstream = new(Unexpected);
+
+        PrCreateBoardWriteException exception = await Assert.ThrowsAsync<PrCreateBoardWriteException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not put " + PR_URL + " on the Workflow board; the pull request already exists: " + PR_URL,
+            actual: exception.Message
+        );
+        Assert.Equal(expected: new Uri(PR_URL), actual: exception.Url);
+    }
+
+    [Fact]
     public async Task AFailedCreateWithNoOpenPullRequestIsReportedAsync()
     {
         using RecordingHttpMessageHandler upstream = new(FailedCreateFlow);
