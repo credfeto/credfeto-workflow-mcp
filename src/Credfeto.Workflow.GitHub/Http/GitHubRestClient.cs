@@ -22,6 +22,7 @@ public sealed class GitHubRestClient : IGitHubRestClient
     public const int MaxPages = 1000;
 
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly string _httpClientName;
     private readonly ILogger<GitHubRestClient> _logger;
     private readonly string? _upstreamBasePath;
 
@@ -30,10 +31,25 @@ public sealed class GitHubRestClient : IGitHubRestClient
         IOptions<GitHubOptions> options,
         ILogger<GitHubRestClient> logger
     )
+        : this(
+            httpClientFactory: httpClientFactory,
+            options: options,
+            httpClientName: GitHubSetup.HttpClientName,
+            logger: logger
+        ) { }
+
+    // The named client decides which token the requests carry: the caller's, or the server's board token
+    public GitHubRestClient(
+        IHttpClientFactory httpClientFactory,
+        IOptions<GitHubOptions> options,
+        string httpClientName,
+        ILogger<GitHubRestClient> logger
+    )
     {
         this._httpClientFactory = httpClientFactory;
         this._upstreamBasePath = options.Value.UpstreamBasePath;
         this._logger = logger;
+        this._httpClientName = httpClientName;
     }
 
     public ValueTask<TResponse> GetAsync<TResponse>(
@@ -321,7 +337,7 @@ public sealed class GitHubRestClient : IGitHubRestClient
 
     private HttpClient CreateHttpClient()
     {
-        return this._httpClientFactory.CreateClient(GitHubSetup.HttpClientName);
+        return this._httpClientFactory.CreateClient(this._httpClientName);
     }
 
     // The caller owns and disposes the returned successful response; a failed one is disposed here. A request's

@@ -192,6 +192,7 @@ public sealed partial class PrEditService : IPrEditService
             responseTypeInfo: GitHubJsonContext.Default.PullRequestEditResponse,
             responseNumber: static response => response.Number,
             responseAssignees: static response => response.Assignees?.Select(static assignee => assignee?.Login),
+            responseLabels: static response => response.Labels?.Select(static label => label?.Name),
             cancellationToken: cancellationToken
         );
 

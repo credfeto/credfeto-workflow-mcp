@@ -91,7 +91,7 @@ public sealed class IssueCreateServiceValidationTests : IssueCreateServiceTestBa
             index switch
             {
                 0 => Responses.Json("""[{"name":"Medium"}]"""),
-                1 => CreatedIssue("https://github.com/octocat/hello/issues/3"),
+                1 => CreatedIssue("https://github.com/octocat/hello/issues/3", "Medium"),
                 _ => Unexpected(index),
             }
         );

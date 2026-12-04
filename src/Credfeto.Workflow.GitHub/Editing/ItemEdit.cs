@@ -205,6 +205,7 @@ internal static class ItemEdit
         JsonTypeInfo<TResponse> responseTypeInfo,
         Func<TResponse, int?> responseNumber,
         Func<TResponse, IEnumerable<string?>?> responseAssignees,
+        Func<TResponse, IEnumerable<string?>?> responseLabels,
         CancellationToken cancellationToken
     )
     {
@@ -227,22 +228,28 @@ internal static class ItemEdit
         }
         catch (HttpRequestException exception) when (GitHubHttpFailure.IsRejected(exception.StatusCode))
         {
-            return new(Outcome: EditWriteOutcome.Rejected, Reason: GitHubHttpFailure.Describe(exception));
+            return new(Outcome: EditWriteOutcome.Rejected, Reason: GitHubHttpFailure.Describe(exception), Labels: []);
         }
         catch (Exception exception) when (IsGitHubFailure(exception))
         {
             // The request was sent and never retried, so GitHub may have made the change without the answer arriving
-            return new(Outcome: EditWriteOutcome.MayHaveBeenEdited, Reason: GitHubHttpFailure.Describe(exception));
+            return new(
+                Outcome: EditWriteOutcome.MayHaveBeenEdited,
+                Reason: GitHubHttpFailure.Describe(exception),
+                Labels: []
+            );
         }
 
         if (responseNumber(response) != request.Number)
         {
-            return new(Outcome: EditWriteOutcome.MayHaveBeenEdited, Reason: UNEXPECTED_ANSWER);
+            return new(Outcome: EditWriteOutcome.MayHaveBeenEdited, Reason: UNEXPECTED_ANSWER, Labels: []);
         }
 
+        IReadOnlyList<string> answeredLabels = [.. responseLabels(response)?.OfType<string>() ?? []];
+
         return login is null || AnswerAssigns(assignees: responseAssignees(response), login: login)
-            ? new(Outcome: EditWriteOutcome.Edited, Reason: string.Empty)
-            : new(Outcome: EditWriteOutcome.NotAssigned, Reason: NotAssignedReason([login]));
+            ? new(Outcome: EditWriteOutcome.Edited, Reason: string.Empty, Labels: answeredLabels)
+            : new(Outcome: EditWriteOutcome.NotAssigned, Reason: NotAssignedReason([login]), Labels: answeredLabels);
     }
 
     // GitHub answers a write that names an assignee it cannot assign, such as an account without push access, as a
