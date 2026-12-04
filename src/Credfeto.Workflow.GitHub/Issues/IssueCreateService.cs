@@ -34,6 +34,7 @@ public sealed class IssueCreateService : IIssueCreateService
     private readonly IBoardFallbackWriter _boardFallbackWriter;
     private readonly IBoardWriter _boardWriter;
     private readonly IWorkflowBoardResolver _boardResolver;
+    private readonly ILabelFallbackWriter _labelFallbackWriter;
     private readonly ILeakChecker _leakChecker;
     private readonly IGitHubRestClient _restClient;
     private readonly IWorkflowStatusResolver _statusResolver;
@@ -44,7 +45,8 @@ public sealed class IssueCreateService : IIssueCreateService
         IWorkflowBoardResolver boardResolver,
         IWorkflowStatusResolver statusResolver,
         IBoardWriter boardWriter,
-        IBoardFallbackWriter boardFallbackWriter
+        IBoardFallbackWriter boardFallbackWriter,
+        ILabelFallbackWriter labelFallbackWriter
     )
     {
         this._restClient = restClient;
@@ -53,6 +55,7 @@ public sealed class IssueCreateService : IIssueCreateService
         this._statusResolver = statusResolver;
         this._boardWriter = boardWriter;
         this._boardFallbackWriter = boardFallbackWriter;
+        this._labelFallbackWriter = labelFallbackWriter;
     }
 
     public ValueTask<IssueCreateResponse> CreateAsync(
@@ -204,23 +207,46 @@ public sealed class IssueCreateService : IIssueCreateService
 
         string? notAssigned = NotAssigned(requested: assignees, assigned: created.Assignees);
 
-        string? note = await this.PutOnBoardWithAssigneesAsync(
+        string? labelsNote = await LabelVerifier.EnsureAppliedAsync(
+            fallbackWriter: this._labelFallbackWriter,
+            target: new(
+                Repository: issue.Repository,
+                Number: created.Number,
+                Url: created.Url,
+                Priority: issue.Labels[0],
+                Labels: issue.Labels
+            ),
+            applied: created.Labels,
+            cancellationToken: cancellationToken
+        );
+
+        // A failure that ends the call still names what else went wrong, so none of it is lost
+        string? unreported = JoinNotes(first: notAssigned, second: labelsNote);
+
+        string? boardNote = await this.PutOnBoardWithAssigneesAsync(
             issue: issue,
             created: created,
             board: board,
-            notAssigned: notAssigned,
+            notAssigned: unreported,
             cancellationToken: cancellationToken
         );
 
         if (notAssigned is not null)
         {
-            throw new IssueCreateNotAssignedException($"{notAssigned}; the issue was created: {created.Url}")
+            throw new IssueCreateNotAssignedException($"{unreported}; the issue was created: {created.Url}")
             {
                 Url = created.Url,
             };
         }
 
-        return new(Url: created.Url, Note: note);
+        return new(Url: created.Url, Note: JoinNotes(first: labelsNote, second: boardNote));
+    }
+
+    private static string? JoinNotes(string? first, string? second)
+    {
+        string[] notes = [.. new[] { first, second }.OfType<string>()];
+
+        return notes.Length == 0 ? null : string.Join(separator: "; ", value: notes);
     }
 
     private async ValueTask<IReadOnlyList<string>> AssigneesAsync(NewIssue issue, CancellationToken cancellationToken)
@@ -492,15 +518,21 @@ public sealed class IssueCreateService : IIssueCreateService
         return Created(
             url: response.HtmlUrl ?? string.Empty,
             nodeId: response.NodeId,
-            assignees: [.. response.Assignees?.Select(static assignee => assignee?.Login).OfType<string>() ?? []]
+            assignees: [.. response.Assignees?.Select(static assignee => assignee?.Login).OfType<string>() ?? []],
+            labels: [.. response.Labels?.Select(static label => label?.Name).OfType<string>() ?? []]
         );
     }
 
-    private static CreatedIssue Created(string url, string? nodeId, IReadOnlyList<string> assignees)
+    private static CreatedIssue Created(
+        string url,
+        string? nodeId,
+        IReadOnlyList<string> assignees,
+        IReadOnlyList<string> labels
+    )
     {
         if (CreatedItemUrl.TryParse(pattern: CreatedItemUrl.IssueUrl(), url: url, out Uri? uri, out int number))
         {
-            return new(Url: uri, Number: number, NodeId: nodeId, Assignees: assignees);
+            return new(Url: uri, Number: number, NodeId: nodeId, Assignees: assignees, Labels: labels);
         }
 
         // The issue may exist, so what GitHub returned is named, on one line, rather than lost
@@ -617,5 +649,11 @@ public sealed class IssueCreateService : IIssueCreateService
 
     [StructLayout(LayoutKind.Auto)]
     [DebuggerDisplay("{Url}")]
-    private readonly record struct CreatedIssue(Uri Url, int Number, string? NodeId, IReadOnlyList<string> Assignees);
+    private readonly record struct CreatedIssue(
+        Uri Url,
+        int Number,
+        string? NodeId,
+        IReadOnlyList<string> Assignees,
+        IReadOnlyList<string> Labels
+    );
 }

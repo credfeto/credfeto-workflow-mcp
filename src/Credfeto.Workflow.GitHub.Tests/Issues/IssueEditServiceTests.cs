@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -7,6 +9,7 @@ using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
+using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Models;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Issues;
@@ -14,6 +17,7 @@ using Credfeto.Workflow.GitHub.Tests.Helpers;
 using Credfeto.Workflow.GitHub.Tests.Http;
 using Credfeto.Workflow.GitHub.Validation;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Xunit;
 
 namespace Credfeto.Workflow.GitHub.Tests.Issues;
@@ -45,10 +49,13 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
 
     private static readonly Uri LabelsUri = new(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/labels");
 
+    private readonly ILabelFallbackWriter _labelFallbackWriter;
     private readonly ILeakChecker _leakChecker;
 
     public IssueEditServiceTests()
     {
+        // A substitute reports no board token unless a test configures one
+        this._labelFallbackWriter = GetSubstitute<ILabelFallbackWriter>();
         this._leakChecker = GetSubstitute<ILeakChecker>();
         this._leakChecker.CheckRepositoryReferencesAsync(
                 repository: Arg.Any<string>(),
@@ -107,6 +114,14 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         return Responses.Json(EDITED);
     }
 
+    // GitHub answers a write with the labels it kept
+    private static HttpResponseMessage EditedWith(string labels)
+    {
+        return Responses.Json(
+            "{\"number\":47,\"html_url\":\"" + ISSUE_URL + "\",\"assignees\":[],\"labels\":[" + labels + "]}"
+        );
+    }
+
     private IssueEditService CreateService(RecordingHttpMessageHandler upstream)
     {
         GitHubRestClient rest = new(
@@ -115,7 +130,27 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
             logger: this.GetTypedLogger<GitHubRestClient>()
         );
 
-        return new(restClient: rest, leakChecker: this._leakChecker);
+        return new(restClient: rest, leakChecker: this._leakChecker, labelFallbackWriter: this._labelFallbackWriter);
+    }
+
+    private void BoardTokenAnswers(IReadOnlyList<string> labels, params IReadOnlyList<string> answer)
+    {
+        this._labelFallbackWriter.IsConfigured.Returns(true);
+        this._labelFallbackWriter.SetLabelsAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                labels: Arg.Is<IReadOnlyList<string>>(sent => sent.SequenceEqual(labels)),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(answer);
+    }
+
+    private Task DidNotUseTheBoardTokenAsync()
+    {
+        return this
+            ._labelFallbackWriter.DidNotReceiveWithAnyArgs()
+            .SetLabelsAsync(repository: default!, issue: default, labels: default!, cancellationToken: default)
+            .AsTask();
     }
 
     private async Task<IssueEditResult> EditAsync(
@@ -826,7 +861,7 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         using RecordingHttpMessageHandler upstream = Flow(
             static () => Labelled("""{"name":"bug"},{"name":"Medium"}"""),
             static () => Responses.Json("""[{"name":"bug"},{"name":"Medium"},{"name":"Low"}]"""),
-            Edited
+            static () => EditedWith("""{"name":"bug"},{"name":"Low"}""")
         );
 
         IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
@@ -834,8 +869,159 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         AssertEdited(result);
         Assert.Equal(expected: "Medium", actual: result.OldPriority);
         Assert.Equal(expected: "Low", actual: result.NewPriority);
+        Assert.Null(result.Note);
         AssertReadIssue(upstream: upstream, index: 0);
         AssertWrite(upstream: upstream, index: 2, body: """{"labels":["bug","Low"]}""");
+        await this.DidNotUseTheBoardTokenAsync();
+    }
+
+    [Fact]
+    public async Task PriorityKeptInAnotherCaseNeedsNoBoardTokenAsync()
+    {
+        this._labelFallbackWriter.IsConfigured.Returns(true);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Labelled("""{"name":"bug"},{"name":"Medium"}"""),
+            static () => Responses.Json("""[{"name":"bug"},{"name":"Medium"},{"name":"Low"}]"""),
+            static () => EditedWith("""{"name":"BUG"},{"name":"low"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
+
+        AssertEdited(result);
+        Assert.Null(result.Note);
+        await this.DidNotUseTheBoardTokenAsync();
+    }
+
+    [Fact]
+    public async Task PriorityDroppedByGitHubIsSetWithTheBoardTokenAsync()
+    {
+        this.BoardTokenAnswers(labels: ["bug", "Low"], "bug", "Low");
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Labelled("""{"name":"bug"},{"name":"Medium"}"""),
+            static () => Responses.Json("""[{"name":"bug"},{"name":"Medium"},{"name":"Low"}]"""),
+            static () => EditedWith("""{"name":"bug"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
+
+        AssertEdited(result);
+        Assert.Equal(expected: "Low", actual: result.NewPriority);
+        Assert.Null(result.Note);
+        Assert.Equal(expected: 3, actual: upstream.Requests.Count);
+        IReadOnlyList<string> expected = ["bug", "Low"];
+        await this
+            ._labelFallbackWriter.Received(1)
+            .SetLabelsAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                labels: Arg.Is<IReadOnlyList<string>>(sent => sent.SequenceEqual(expected)),
+                cancellationToken: Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task PriorityDroppedWithoutABoardTokenIsEditedWithANoteAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Labelled("""{"name":"bug"},{"name":"Medium"}"""),
+            static () => Responses.Json("""[{"name":"bug"},{"name":"Medium"},{"name":"Low"}]"""),
+            static () => EditedWith("""{"name":"bug"},{"name":"Medium"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
+
+        AssertEdited(result);
+        Assert.Equal(
+            expected: "the label 'Low' was not applied to "
+                + ISSUE_URL
+                + "; "
+                + ISSUE_URL
+                + " also has the priority 'Medium'",
+            actual: result.Note
+        );
+        await this.DidNotUseTheBoardTokenAsync();
+    }
+
+    [Fact]
+    public async Task PriorityTheBoardTokenCannotSetIsEditedWithANoteAsync()
+    {
+        this._labelFallbackWriter.IsConfigured.Returns(true);
+        this._labelFallbackWriter.SetLabelsAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                labels: Arg.Any<IReadOnlyList<string>>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new LabelWriteException("could not set the labels"));
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Labelled("""{"name":"bug"},{"name":"Medium"}"""),
+            static () => Responses.Json("""[{"name":"bug"},{"name":"Medium"},{"name":"Low"}]"""),
+            static () => EditedWith("""{"name":"bug"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
+
+        AssertEdited(result);
+        Assert.Equal(expected: "the label 'Low' was not applied to " + ISSUE_URL, actual: result.Note);
+    }
+
+    [Fact]
+    public async Task PriorityStillMissingAfterTheBoardTokenIsEditedWithANoteAsync()
+    {
+        this.BoardTokenAnswers(labels: ["bug", "Low"], "bug", "High", "Medium");
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Labelled("""{"name":"bug"},{"name":"Medium"}"""),
+            static () => Responses.Json("""[{"name":"bug"},{"name":"Medium"},{"name":"Low"}]"""),
+            static () => EditedWith("""{"name":"bug"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
+
+        AssertEdited(result);
+        Assert.Equal(
+            expected: "the label 'Low' was not applied to "
+                + ISSUE_URL
+                + "; "
+                + ISSUE_URL
+                + " also has the priorities 'High', 'Medium'",
+            actual: result.Note
+        );
+    }
+
+    [Fact]
+    public async Task PriorityDroppedWhileSelfIsNotAssignedIsNotedAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Labelled("""{"name":"Medium"},{"name":"High"}"""),
+            static () => EditedWith("""{"name":"Medium"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "High", assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        Assert.Equal(expected: new Uri(ISSUE_URL), actual: result.Url);
+        Assert.Equal(
+            expected: "the label 'High' was not applied to "
+                + ISSUE_URL
+                + "; "
+                + ISSUE_URL
+                + " also has the priority 'Medium'",
+            actual: result.Note
+        );
+    }
+
+    [Fact]
+    public async Task AWriteWithoutAPriorityHasNoNoteAsync()
+    {
+        this._labelFallbackWriter.IsConfigured.Returns(true);
+        using RecordingHttpMessageHandler upstream = Flow(static () => Labelled("""{"name":"Medium"}"""), Edited);
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, title: NEW_TITLE);
+
+        AssertEdited(result);
+        Assert.Null(result.Note);
+        await this.DidNotUseTheBoardTokenAsync();
     }
 
     [Fact]
