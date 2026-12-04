@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -43,6 +44,7 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
 
         // A substitute reports no board token unless a test configures one
         this.BoardFallbackWriter = GetSubstitute<IBoardFallbackWriter>();
+        this.LabelFallbackWriter = GetSubstitute<ILabelFallbackWriter>();
 
         this.LeakChecker.CheckRepositoryReferencesAsync(
                 repository: Arg.Any<string>(),
@@ -72,14 +74,24 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
 
     protected IBoardFallbackWriter BoardFallbackWriter { get; }
 
+    protected ILabelFallbackWriter LabelFallbackWriter { get; }
+
     protected static HttpResponseMessage Unexpected(int index)
     {
         throw new InvalidOperationException("Unexpected request " + index.ToString(CultureInfo.InvariantCulture));
     }
 
-    protected static HttpResponseMessage CreatedIssue(string url)
+    // GitHub answers with the labels it kept, which is every label asked for unless a test says otherwise
+    protected static HttpResponseMessage CreatedIssue(string url, params IReadOnlyList<string> labels)
     {
-        return Responses.Json("{\"html_url\":\"" + url + "\"}");
+        return Responses.Json("{\"html_url\":\"" + url + "\",\"labels\":" + LabelsJson(labels) + "}");
+    }
+
+    protected static string LabelsJson(IReadOnlyList<string> labels)
+    {
+        return "["
+            + string.Join(separator: ',', values: labels.Select(static label => "{\"name\":\"" + label + "\"}"))
+            + "]";
     }
 
     // Every label the tests use already exists, so the flow is one label listing then the issue create
@@ -88,7 +100,7 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
         return index switch
         {
             0 => Responses.Json("""[{"name":"Medium"},{"name":"Urgent"},{"name":"Bug"},{"name":"custom"}]"""),
-            1 => CreatedIssue(ISSUE_URL),
+            1 => CreatedIssue(ISSUE_URL, "Medium", "Bug", "custom"),
             _ => Unexpected(index),
         };
     }
@@ -116,7 +128,8 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
             boardResolver: this.BoardResolver,
             statusResolver: this.StatusResolver,
             boardWriter: this.BoardWriter,
-            boardFallbackWriter: this.BoardFallbackWriter
+            boardFallbackWriter: this.BoardFallbackWriter,
+            labelFallbackWriter: this.LabelFallbackWriter
         );
 
         return service

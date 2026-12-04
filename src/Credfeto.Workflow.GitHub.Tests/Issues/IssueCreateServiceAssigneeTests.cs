@@ -29,7 +29,9 @@ public sealed class IssueCreateServiceAssigneeTests : IssueCreateServiceTestBase
 
     private static HttpResponseMessage CreatedWith(string assignees)
     {
-        return Responses.Json("{\"html_url\":\"" + ISSUE_URL + "\",\"assignees\":[" + assignees + "]}");
+        return Responses.Json(
+            "{\"html_url\":\"" + ISSUE_URL + "\",\"assignees\":[" + assignees + "],\"labels\":[{\"name\":\"Medium\"}]}"
+        );
     }
 
     private static RecordingHttpMessageHandler Flow(params Func<HttpResponseMessage>[] responses)
@@ -180,7 +182,7 @@ public sealed class IssueCreateServiceAssigneeTests : IssueCreateServiceTestBase
     [Fact]
     public async Task AnAnswerWithoutAssigneesNamesEveryOneLeftOutAsync()
     {
-        using RecordingHttpMessageHandler upstream = Flow(Existing, static () => CreatedIssue(ISSUE_URL));
+        using RecordingHttpMessageHandler upstream = Flow(Existing, static () => CreatedIssue(ISSUE_URL, "Medium"));
 
         IssueCreateNotAssignedException exception = await Assert.ThrowsAsync<IssueCreateNotAssignedException>(() =>
             this.CreateAsync(upstream: upstream, assignees: ["octocat", "credfeto"])

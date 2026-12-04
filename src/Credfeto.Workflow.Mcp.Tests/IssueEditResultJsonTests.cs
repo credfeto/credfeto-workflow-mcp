@@ -20,7 +20,8 @@ public sealed class IssueEditResultJsonTests : TestBase
                 Rule: null,
                 LineNumber: null,
                 OldPriority: null,
-                NewPriority: null
+                NewPriority: null,
+                Note: null
             ),
             json: "{\"outcome\":\"Edited\",\"message\":\"credfeto/credfeto-workflow-mcp#47 was edited\",\"url\":\"https://github.com/credfeto/credfeto-workflow-mcp/issues/47\"}"
         );
@@ -37,7 +38,8 @@ public sealed class IssueEditResultJsonTests : TestBase
                 Rule: null,
                 LineNumber: null,
                 OldPriority: "Medium",
-                NewPriority: "Low"
+                NewPriority: "Low",
+                Note: null
             ),
             json: "{\"outcome\":\"Edited\",\"message\":\"credfeto/credfeto-workflow-mcp#47 was edited\",\"url\":\"https://github.com/credfeto/credfeto-workflow-mcp/issues/47\",\"oldPriority\":\"Medium\",\"newPriority\":\"Low\"}"
         );
@@ -54,9 +56,28 @@ public sealed class IssueEditResultJsonTests : TestBase
                 Rule: null,
                 LineNumber: null,
                 OldPriority: null,
-                NewPriority: "High"
+                NewPriority: "High",
+                Note: null
             ),
             json: "{\"outcome\":\"Edited\",\"message\":\"credfeto/credfeto-workflow-mcp#47 was edited\",\"url\":\"https://github.com/credfeto/credfeto-workflow-mcp/issues/47\",\"newPriority\":\"High\"}"
+        );
+    }
+
+    [Fact]
+    public static void AnEditWhoseLabelsWereNotAppliedHoldsTheNote()
+    {
+        AssertRoundTrips(
+            result: new(
+                Outcome: IssueEditOutcome.Edited,
+                Message: "credfeto/credfeto-workflow-mcp#47 was edited",
+                Url: new Uri("https://github.com/credfeto/credfeto-workflow-mcp/issues/47"),
+                Rule: null,
+                LineNumber: null,
+                OldPriority: "Medium",
+                NewPriority: "Low",
+                Note: "the label 'Low' was not applied to https://github.com/credfeto/credfeto-workflow-mcp/issues/47"
+            ),
+            json: "{\"outcome\":\"Edited\",\"message\":\"credfeto/credfeto-workflow-mcp#47 was edited\",\"url\":\"https://github.com/credfeto/credfeto-workflow-mcp/issues/47\",\"oldPriority\":\"Medium\",\"newPriority\":\"Low\",\"note\":\"the label \\u0027Low\\u0027 was not applied to https://github.com/credfeto/credfeto-workflow-mcp/issues/47\"}"
         );
     }
 
@@ -71,7 +92,8 @@ public sealed class IssueEditResultJsonTests : TestBase
                 Rule: "token",
                 LineNumber: 3,
                 OldPriority: null,
-                NewPriority: null
+                NewPriority: null,
+                Note: null
             ),
             json: "{\"outcome\":\"Refused\",\"message\":\"body refused: token (line 3)\",\"rule\":\"token\",\"lineNumber\":3}"
         );
@@ -88,7 +110,8 @@ public sealed class IssueEditResultJsonTests : TestBase
                 Rule: null,
                 LineNumber: null,
                 OldPriority: null,
-                NewPriority: null
+                NewPriority: null,
+                Note: null
             ),
             json: "{\"outcome\":\"Failed\",\"message\":\"was not edited\"}"
         );
