@@ -15,6 +15,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Fixed
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
 ### Changed
+- Build - target linux-x64 only so restore no longer pulls linux-arm64 runtime packs
 ### Deprecated
 ### Removed
 ### Deployment Changes
