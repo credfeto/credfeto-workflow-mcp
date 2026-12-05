@@ -13,6 +13,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Added
 - Issue, PR and fork PR creation now create and link a missing Workflow project via the board token
 ### Fixed
+- issue_create and issue_edit verify applied labels and report any that could not be set - #199
 ### Changed
 ### Deprecated
 ### Removed

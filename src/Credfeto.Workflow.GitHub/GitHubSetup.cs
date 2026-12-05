@@ -48,8 +48,8 @@ public static class GitHubSetup
     // Reads a run's logs from the signed URL GitHub redirects to, without the caller's token
     public const string LogStorageHttpClientName = "GitHubLogStorage";
 
-    // Carries the server's board token rather than the caller's, and is only used to add a new item as Not Started
-    // and to create the Workflow board when the repository has none
+    // Carries the server's board token rather than the caller's, and is only used to add a new item as Not Started,
+    // to create the Workflow board when the repository has none and to set the labels GitHub dropped from an issue
     public const string BoardHttpClientName = "GitHubBoard";
 
     private const string USER_AGENT = "credfeto-workflow-mcp";
@@ -236,7 +236,8 @@ public static class GitHubSetup
     }
 
     // The board client shares the caller client's settings and resilience, differing only in the token it sends.
-    // Its GraphQL client is built here rather than registered, so no other service can be handed the board token.
+    // Its GraphQL and REST clients are built here rather than registered, so no other service can be handed the board
+    // token.
     private static IServiceCollection AddBoardHttpClient(this IServiceCollection services)
     {
         return services
@@ -250,6 +251,15 @@ public static class GitHubSetup
                 callerResolver: serviceProvider.GetRequiredService<IWorkflowBoardResolver>(),
                 options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>(),
                 logger: serviceProvider.GetRequiredService<ILogger<BoardFallbackWriter>>()
+            ))
+            .AddSingleton<ILabelFallbackWriter>(static serviceProvider => new LabelFallbackWriter(
+                restClient: new GitHubRestClient(
+                    httpClientFactory: serviceProvider.GetRequiredService<IHttpClientFactory>(),
+                    options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>(),
+                    httpClientName: BoardHttpClientName,
+                    logger: serviceProvider.GetRequiredService<ILogger<GitHubRestClient>>()
+                ),
+                options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>()
             ))
             .AddTransient<BoardTokenHandler>()
             .AddHttpClient(name: BoardHttpClientName, configureClient: ConfigureHttpClient)

@@ -126,6 +126,12 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void LabelFallbackWriterShouldBeRegistered()
+    {
+        this.RequireService<ILabelFallbackWriter>();
+    }
+
+    [Fact]
     public void WorkflowStatusResolverShouldBeRegistered()
     {
         this.RequireService<IWorkflowStatusResolver>();

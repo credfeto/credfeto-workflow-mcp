@@ -271,7 +271,13 @@ public sealed class IssueCreateServiceBoardTokenTests : IssueCreateServiceTestBa
         return index switch
         {
             0 => Responses.Json("""[{"name":"Medium"}]"""),
-            1 => Responses.Json("{\"html_url\":\"" + ISSUE_URL + "\",\"node_id\":\"" + NODE_ID + "\"}"),
+            1 => Responses.Json(
+                "{\"html_url\":\""
+                    + ISSUE_URL
+                    + "\",\"node_id\":\""
+                    + NODE_ID
+                    + "\",\"labels\":[{\"name\":\"Medium\"}]}"
+            ),
             _ => Unexpected(index),
         };
     }

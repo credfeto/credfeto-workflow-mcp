@@ -13,6 +13,7 @@ using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Json;
+using Credfeto.Workflow.GitHub.Labels;
 using Credfeto.Workflow.GitHub.Validation;
 
 namespace Credfeto.Workflow.GitHub.Issues;
@@ -21,14 +22,21 @@ public sealed class IssueEditService : IIssueEditService
 {
     public const string NOTHING_TO_EDIT_MESSAGE = ItemEdit.NOTHING_TO_EDIT_MESSAGE;
 
+    private readonly ILabelFallbackWriter _labelFallbackWriter;
+
     private readonly ILeakChecker _leakChecker;
 
     private readonly IGitHubRestClient _restClient;
 
-    public IssueEditService(IGitHubRestClient restClient, ILeakChecker leakChecker)
+    public IssueEditService(
+        IGitHubRestClient restClient,
+        ILeakChecker leakChecker,
+        ILabelFallbackWriter labelFallbackWriter
+    )
     {
         this._restClient = restClient;
         this._leakChecker = leakChecker;
+        this._labelFallbackWriter = labelFallbackWriter;
     }
 
     public ValueTask<IssueEditResult> EditAsync(
@@ -190,6 +198,7 @@ public sealed class IssueEditService : IIssueEditService
             responseTypeInfo: GitHubJsonContext.Default.IssueEditResponse,
             responseNumber: static response => response.Number,
             responseAssignees: static response => response.Assignees?.Select(static assignee => assignee?.Login),
+            responseLabels: static response => response.Labels?.Select(static label => label?.Name),
             cancellationToken: cancellationToken
         );
 
@@ -203,6 +212,13 @@ public sealed class IssueEditService : IIssueEditService
                 Url = state.Url,
                 OldPriority = priority.OldPriority,
                 NewPriority = priority.NewPriority,
+                Note = await this.LabelsNoteAsync(
+                    request: request,
+                    state: state,
+                    priority: priority,
+                    written: written,
+                    cancellationToken: cancellationToken
+                ),
             },
             EditWriteOutcome.Rejected => NotEdited(request: request, reason: written.Reason),
             EditWriteOutcome.NotAssigned => Result(
@@ -213,9 +229,44 @@ public sealed class IssueEditService : IIssueEditService
                 Url = state.Url,
                 OldPriority = priority.OldPriority,
                 NewPriority = priority.NewPriority,
+                Note = await this.LabelsNoteAsync(
+                    request: request,
+                    state: state,
+                    priority: priority,
+                    written: written,
+                    cancellationToken: cancellationToken
+                ),
             },
             _ => MayHaveBeenEdited(request: request, reason: written.Reason),
         };
+    }
+
+    // Only a write that sent labels can have had them dropped
+    private ValueTask<string?> LabelsNoteAsync(
+        EditRequest request,
+        EditState state,
+        PriorityChange priority,
+        EditWrite written,
+        CancellationToken cancellationToken
+    )
+    {
+        if (priority is not { Labels: { } labels, NewPriority: { } newPriority })
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+
+        return LabelVerifier.EnsureAppliedAsync(
+            fallbackWriter: this._labelFallbackWriter,
+            target: new(
+                Repository: request.Repository,
+                Number: request.Number,
+                Url: state.Url,
+                Priority: newPriority,
+                Labels: labels
+            ),
+            applied: written.Labels,
+            cancellationToken: cancellationToken
+        );
     }
 
     private async ValueTask<IssueRead> ReadIssueAsync(EditRequest request, CancellationToken cancellationToken)
@@ -317,7 +368,8 @@ public sealed class IssueEditService : IIssueEditService
             Rule: null,
             LineNumber: null,
             OldPriority: null,
-            NewPriority: null
+            NewPriority: null,
+            Note: null
         );
     }
 

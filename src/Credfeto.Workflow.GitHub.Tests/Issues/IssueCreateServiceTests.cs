@@ -76,7 +76,7 @@ public sealed class IssueCreateServiceTests : IssueCreateServiceTestBase
             {
                 0 => Responses.Json("[]"),
                 1 or 2 or 3 => Responses.StatusWithJson(statusCode: HttpStatusCode.Created, json: """{"name":"x"}"""),
-                4 => CreatedIssue(ISSUE_URL),
+                4 => CreatedIssue(ISSUE_URL, "Medium", "On Hold", "new-label"),
                 _ => Unexpected(index),
             }
         );
@@ -104,7 +104,7 @@ public sealed class IssueCreateServiceTests : IssueCreateServiceTestBase
             {
                 0 => Responses.Json("""[{"name":"Medium"}]"""),
                 1 => Responses.StatusWithJson(statusCode: HttpStatusCode.UnprocessableEntity, json: ALREADY_EXISTS),
-                2 => CreatedIssue(ISSUE_URL),
+                2 => CreatedIssue(ISSUE_URL, "Medium", "new-label"),
                 _ => Unexpected(index),
             }
         );
@@ -255,7 +255,7 @@ public sealed class IssueCreateServiceTests : IssueCreateServiceTestBase
             index switch
             {
                 0 => Responses.Json("""[{"name":"Medium"}]"""),
-                1 => CreatedIssue(url),
+                1 => CreatedIssue(url, "Medium"),
                 _ => Unexpected(index),
             }
         );

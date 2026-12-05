@@ -1381,7 +1381,8 @@ public sealed class WorkflowMcpToolsTests : TestBase
             Rule: null,
             LineNumber: null,
             OldPriority: "Medium",
-            NewPriority: "Low"
+            NewPriority: "Low",
+            Note: null
         );
         this.IssueEditServiceCallAsync().Returns(expected);
 
