@@ -44,6 +44,6 @@ public static class ServerStartup
     {
         _ = builder
             .Logging.ClearProviders()
-            .AddSerilog(logger: LoggingConfig.CreateConfiguration().CreateLogger(), dispose: true);
+            .AddSerilog(logger: LoggingConfig.CreateConfiguration(builder.Configuration).CreateLogger(), dispose: true);
     }
 }
