@@ -13,6 +13,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Added
 - Issue, PR and fork PR creation now create and link a missing Workflow project via the board token
 ### Fixed
+- Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
 ### Changed
 - Build - target linux-x64 only so restore no longer pulls linux-arm64 runtime packs
