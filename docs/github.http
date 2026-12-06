@@ -441,6 +441,24 @@ Content-Type: application/json
   "branch": "main"
 }
 
+### REST: the caller's repository invitations, every page (repo_invitation_list, and repo_invitation_accept before it accepts)
+# Only invitations whose repository belongs to the given owner are listed; an id, repository, inviter, created_at or
+# expired that is missing or invalid fails the read. More than 1000 invitations is refused.
+GET {{apiBaseUrl}}user/repository_invitations?per_page=100
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: accept a repository invitation (repo_invitation_accept)
+# Sent only for a listed invitation of the given owner that has not expired. 204 is Accepted; a 404 (accepted or
+# withdrawn since the read) is NotFound.
+PATCH {{apiBaseUrl}}user/repository_invitations/1
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
 ### REST: the head repository, which must be a fork of the target (fork_pr_create)
 # Read before anything else: fork must be true and parent.full_name the target repository, compared without regard
 # to case, otherwise the call is refused and nothing is created. The full_name returned is the fork used from then on.

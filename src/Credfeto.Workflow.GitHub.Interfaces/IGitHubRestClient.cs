@@ -41,6 +41,9 @@ public interface IGitHubRestClient
         CancellationToken cancellationToken
     );
 
+    // For an endpoint that takes no body and answers with no content, such as 204, whose body is never read
+    ValueTask PatchAsync(string relativeUri, CancellationToken cancellationToken);
+
     ValueTask<TResponse> PatchAsync<TRequest, TResponse>(
         string relativeUri,
         TRequest body,

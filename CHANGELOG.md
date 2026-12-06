@@ -12,6 +12,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 - pr_finalise_dependency MCP tool readies a Dependabot PR and enables auto-merge - #207
+- repo_invitation_list and repo_invitation_accept MCP tools for the caller's invitations - #223
 - Issue, PR and fork PR creation now create and link a missing Workflow project via the board token
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
