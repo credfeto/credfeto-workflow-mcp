@@ -28,16 +28,6 @@ public sealed class PrHandOffService : IPrHandOffService
 
     private const string CONVENTIONAL_COMMITS_RULE = "Conventional Commits title";
 
-    private const string NOT_OPEN_RULE = "not open";
-
-    private const string HEAD_CHANGED_RULE = "head changed";
-
-    private const string OPEN_STATE = "open";
-
-    private const string PULL_REQUEST_RULE = "pull_request";
-
-    private const string REQUIRED_STATUS_CHECKS_RULE = "required_status_checks";
-
     private const string REVIEW_RECORD_HEADING = "### AI Review Loop: reviewed ";
 
     private const string STEP_TITLE_AND_DESCRIPTION = "title and description set";
@@ -48,8 +38,6 @@ public sealed class PrHandOffService : IPrHandOffService
 
     private const string STEP_REVIEW_RECORD = "review record posted";
 
-    private const string STEP_AUTO_MERGE = "auto-merge turned on";
-
     private const string TITLE_SUBJECT = "title";
 
     private const string DESCRIPTION_SUBJECT = "description";
@@ -57,8 +45,6 @@ public sealed class PrHandOffService : IPrHandOffService
     private const string RECORD_SUBJECT = "record";
 
     private const string PULL_REQUEST_SUBJECT = "pull request";
-
-    private static readonly IReadOnlyList<string> HoldLabels = [StandardLabels.BLOCKED, StandardLabels.ON_HOLD];
 
     private readonly IBoardWriter _boardWriter;
     private readonly IWorkflowBoardResolver _boardResolver;
@@ -169,23 +155,23 @@ public sealed class PrHandOffService : IPrHandOffService
             return read.Result;
         }
 
-        PullRequestState state = read.State;
+        PullRequestReadyState state = read.State;
 
-        PrHandOffResult? notReady = Unready(state)
-            ?? await this.CheckRequiredChecksAsync(
-                request: request,
-                state: state,
-                cancellationToken: cancellationToken
-            );
+        PrHandOffResult? notReady = await this.CheckReadyAsync(
+            request: request,
+            state: state,
+            cancellationToken: cancellationToken
+        );
 
         if (notReady is not null)
         {
             return notReady;
         }
 
-        AutoMergePlan plan = await this.PlanAutoMergeAsync(
-            request: request,
-            state: state,
+        PullRequestAutoMergePlan plan = await PullRequestReadiness.PlanAutoMergeAsync(
+            restClient: this._restClient,
+            repository: request.Repository,
+            baseBranch: state.BaseBranch,
             cancellationToken: cancellationToken
         );
 
@@ -270,211 +256,45 @@ public sealed class PrHandOffService : IPrHandOffService
         CancellationToken cancellationToken
     )
     {
-        PullRequestState? state;
-
-        try
-        {
-            state = await this.ReadStateAsync(request: request, cancellationToken: cancellationToken);
-        }
-        catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
-        {
-            // An issue shares the pull request number space, and GitHub answers 404 for one asked for as a pull request
-            return new(
-                Result: Result(
-                    outcome: PrHandOffOutcome.NotFound,
-                    message: $"the pull request {request.Reference} was not found, or the caller cannot see it"
-                ),
-                State: default
-            );
-        }
-        catch (Exception exception) when (IsReadFailure(exception))
-        {
-            state = null;
-        }
-
-        return state is { } found
-            ? new(Result: null, State: found)
-            : new(
-                Result: NotHandedOff(request: request, reason: "could not read the pull request", steps: []),
-                State: default
-            );
-    }
-
-    private async ValueTask<PullRequestState?> ReadStateAsync(
-        HandOffRequest request,
-        CancellationToken cancellationToken
-    )
-    {
-        PullRequestHandOffResponse response = await this._restClient.GetAsync(
-            relativeUri: $"repos/{request.Repository}/pulls/{request.NumberText}",
-            responseTypeInfo: GitHubJsonContext.Default.PullRequestHandOffResponse,
+        PullRequestStateRead read = await PullRequestReadiness.TryReadStateAsync(
+            restClient: this._restClient,
+            repository: request.Repository,
+            number: request.Number,
             cancellationToken: cancellationToken
         );
 
-        if (
-            response
-            is not {
-                NodeId: { Length: > 0 } nodeId,
-                State: { } openState,
-                Draft: { } draft,
-                Head.Sha: { Length: > 0 } headSha,
-                Base.Ref: { Length: > 0 } baseBranch,
-            }
-        )
+        if (read.State is { } found)
         {
-            return null;
+            return new(Result: null, State: found);
         }
 
         return new(
-            NodeId: nodeId,
-            Open: StringComparer.Ordinal.Equals(x: openState, y: OPEN_STATE),
-            Draft: draft,
-            HeadSha: headSha,
-            BaseBranch: baseBranch,
-            Labels: [.. (response.Labels ?? []).Select(label => label?.Name).OfType<string>()]
+            Result: read.NotFound
+                ? Result(
+                    outcome: PrHandOffOutcome.NotFound,
+                    message: $"the pull request {request.Reference} was not found, or the caller cannot see it"
+                )
+                : NotHandedOff(request: request, reason: "could not read the pull request", steps: []),
+            State: default
         );
     }
 
-    private static PrHandOffResult? Unready(PullRequestState state)
-    {
-        if (!state.Open)
-        {
-            return RefusedPr(NOT_OPEN_RULE);
-        }
-
-        // The standard spelling is reported rather than the label as it is spelt on the pull request
-        string? held = HoldLabels.FirstOrDefault(hold =>
-            state.Labels.Contains(value: hold, comparer: StringComparer.OrdinalIgnoreCase)
-        );
-
-        return held is null ? null : RefusedPr($"{held} label");
-    }
-
-    private async ValueTask<PrHandOffResult?> CheckRequiredChecksAsync(
+    private async ValueTask<PrHandOffResult?> CheckReadyAsync(
         HandOffRequest request,
-        PullRequestState state,
+        PullRequestReadyState state,
         CancellationToken cancellationToken
     )
     {
-        PrChecksResponse checks = await this._prChecks.ReadAsync(
-            repository: request.Repository,
-            pullRequest: request.Number,
-            sha: null,
-            branch: null,
-            all: false,
-            cancellationToken: cancellationToken
-        );
-
-        // The checks are read for the head GitHub reports now, which a push may have moved since the first read
-        if (!StringComparer.OrdinalIgnoreCase.Equals(x: checks.Sha, y: state.HeadSha))
-        {
-            return RefusedPr(HEAD_CHANGED_RULE);
-        }
-
-        return checks.Verdict switch
-        {
-            PrChecksVerdict.Passed => null,
-            PrChecksVerdict.Failed => RefusedPr("required checks failed"),
-            PrChecksVerdict.Pending => RefusedPr("required checks pending"),
-            _ => RefusedPr("no checks"),
-        };
-    }
-
-    private async ValueTask<AutoMergePlan> PlanAutoMergeAsync(
-        HandOffRequest request,
-        PullRequestState state,
-        CancellationToken cancellationToken
-    )
-    {
-        if (await this.AutoMergeDisallowedAsync(request: request, cancellationToken: cancellationToken))
-        {
-            return new(Kind: PrHandOffAutoMerge.Unavailable, Reason: "the repository does not allow auto-merge");
-        }
-
-        return await this.BaseNeedsNothingAsync(request: request, state: state, cancellationToken: cancellationToken)
-            ? new(Kind: PrHandOffAutoMerge.NotArmed, Reason: "the base branch requires no check and no review")
-            : new(Kind: PrHandOffAutoMerge.On, Reason: null);
-    }
-
-    // Only a setting GitHub reports as off counts: one that is missing or could not be read is tried
-    private async ValueTask<bool> AutoMergeDisallowedAsync(HandOffRequest request, CancellationToken cancellationToken)
-    {
-        try
-        {
-            RepositoryAutoMergeResponse response = await this._restClient.GetAsync(
-                relativeUri: $"repos/{request.Repository}",
-                responseTypeInfo: GitHubJsonContext.Default.RepositoryAutoMergeResponse,
-                cancellationToken: cancellationToken
-            );
-
-            return response.AllowAutoMerge is false;
-        }
-        catch (Exception exception) when (IsReadFailure(exception))
-        {
-            return false;
-        }
-    }
-
-    // GitHub refuses auto-merge on a pull request that can merge at once, so it is only skipped when the base is known
-    // to need nothing: an unprotected branch whose rules were read and include neither a review nor a check
-    private async ValueTask<bool> BaseNeedsNothingAsync(
-        HandOffRequest request,
-        PullRequestState state,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            string branchPath = GitHubPath.BranchPath(
-                GitHubNames.Branch(value: state.BaseBranch, parameterName: "base")
-            );
-
-            BranchProtectedResponse branch = await this._restClient.GetAsync(
-                relativeUri: $"repos/{request.Repository}/branches/{branchPath}",
-                responseTypeInfo: GitHubJsonContext.Default.BranchProtectedResponse,
-                cancellationToken: cancellationToken
-            );
-
-            if (branch.Protected is not false)
-            {
-                return false;
-            }
-
-            IReadOnlyList<BranchRuleResponse> rules = await this.ReadRulesAsync(
+        string? rule = PullRequestReadiness.Unready(state)
+            ?? await PullRequestReadiness.CheckRequiredChecksAsync(
+                prChecks: this._prChecks,
                 repository: request.Repository,
-                branchPath: branchPath,
+                number: request.Number,
+                headSha: state.HeadSha,
                 cancellationToken: cancellationToken
             );
 
-            return !rules.Any(rule =>
-                StringComparer.Ordinal.Equals(x: rule.Type, y: PULL_REQUEST_RULE)
-                || StringComparer.Ordinal.Equals(x: rule.Type, y: REQUIRED_STATUS_CHECKS_RULE)
-            );
-        }
-        catch (Exception exception) when (IsReadFailure(exception) || exception is ParameterValidationException)
-        {
-            return false;
-        }
-    }
-
-    private async ValueTask<IReadOnlyList<BranchRuleResponse>> ReadRulesAsync(
-        string repository,
-        string branchPath,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await this._restClient.GetAllPagesAsync(
-                relativeUri: $"repos/{repository}/rules/branches/{branchPath}?per_page=100",
-                pageTypeInfo: GitHubJsonContext.Default.BranchRuleResponseArray,
-                cancellationToken: cancellationToken
-            );
-        }
-        catch (HttpRequestException exception) when (GitHubHttpFailure.IsRulesetsUnavailable(exception))
-        {
-            return [];
-        }
+        return rule is null ? null : RefusedPr(rule);
     }
 
     // The writes run in this order so a pull request is only marked ready once its title, description and board status
@@ -565,55 +385,30 @@ public sealed class PrHandOffService : IPrHandOffService
             return HandedOff(target: target, recordUrl: recordUrl);
         }
 
-        // A push since the checks were read would be merged without its checks having been judged, so auto-merge is
-        // left off for a head that has moved, or that can no longer be read
-        if (!await this.HeadUnchangedAsync(target: target, cancellationToken: cancellationToken))
+        PullRequestAutoMergeWrite autoMerge = await PullRequestReadiness.TurnOnAutoMergeAsync(
+            restClient: this._restClient,
+            graphQlClient: this._graphQlClient,
+            target: new(
+                Repository: target.Request.Repository,
+                Number: target.Request.Number,
+                NodeId: target.State.NodeId,
+                HeadSha: target.State.HeadSha
+            ),
+            cancellationToken: cancellationToken
+        );
+
+        if (autoMerge.HeadMoved)
         {
             return NotHandedOff(
                 request: target.Request,
-                reason: "the head changed or could not be read again, so auto-merge was not turned on",
+                reason: PullRequestAutoMergeWrite.HEAD_MOVED_REASON,
                 steps: steps
             );
         }
 
-        PullRequestWriteFailure? failure = await PullRequestWriteSteps.TryWriteAsync(
-            write: () =>
-                PullRequestWriter.EnableAutoMergeAsync(
-                    graphQlClient: this._graphQlClient,
-                    pullRequestNodeId: target.State.NodeId,
-                    headSha: target.State.HeadSha,
-                    cancellationToken: cancellationToken
-                ),
-            step: STEP_AUTO_MERGE,
-            steps: []
-        );
-
-        return failure is { } failed
+        return autoMerge.Failure is { } failed
             ? Failed(request: target.Request, failure: failed, steps: steps)
             : HandedOff(target: target, recordUrl: recordUrl);
-    }
-
-    private async ValueTask<bool> HeadUnchangedAsync(HandOffTarget target, CancellationToken cancellationToken)
-    {
-        try
-        {
-            PullRequestState? again = await this.ReadStateAsync(
-                request: target.Request,
-                cancellationToken: cancellationToken
-            );
-
-            return again is { } state
-                && StringComparer.OrdinalIgnoreCase.Equals(x: state.HeadSha, y: target.State.HeadSha);
-        }
-        catch (Exception exception) when (IsReadFailure(exception))
-        {
-            return false;
-        }
-    }
-
-    private static bool IsReadFailure(Exception exception)
-    {
-        return exception is GitHubInvalidResponseException or HttpRequestException;
     }
 
     private ValueTask SetBoardAsync(HandOffTarget target, CancellationToken cancellationToken)
@@ -740,30 +535,15 @@ public sealed class PrHandOffService : IPrHandOffService
     }
 
     [StructLayout(LayoutKind.Auto)]
-    [DebuggerDisplay("{HeadSha} into {BaseBranch}")]
-    private readonly record struct PullRequestState(
-        string NodeId,
-        bool Open,
-        bool Draft,
-        string HeadSha,
-        string BaseBranch,
-        IReadOnlyList<string> Labels
-    );
-
-    [StructLayout(LayoutKind.Auto)]
     [DebuggerDisplay("{Result}")]
-    private readonly record struct PullRequestRead(PrHandOffResult? Result, PullRequestState State);
-
-    [StructLayout(LayoutKind.Auto)]
-    [DebuggerDisplay("{Kind}: {Reason}")]
-    private readonly record struct AutoMergePlan(PrHandOffAutoMerge Kind, string? Reason);
+    private readonly record struct PullRequestRead(PrHandOffResult? Result, PullRequestReadyState State);
 
     [StructLayout(LayoutKind.Auto)]
     [DebuggerDisplay("{Request.Reference}")]
     private readonly record struct HandOffTarget(
         HandOffRequest Request,
-        PullRequestState State,
+        PullRequestReadyState State,
         PullRequestBoardTarget Board,
-        AutoMergePlan Plan
+        PullRequestAutoMergePlan Plan
     );
 }

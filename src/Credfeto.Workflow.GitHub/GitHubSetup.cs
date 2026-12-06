@@ -208,6 +208,7 @@ public static class GitHubSetup
             .AddSingleton<IPrReplyService, PrReplyService>()
             .AddSingleton<IPrReviewCommentService, PrReviewCommentService>()
             .AddSingleton<IPrDiffService, PrDiffService>()
+            .AddSingleton<IPrFinaliseDependencyService, PrFinaliseDependencyService>()
             .AddSingleton<IPrHandOffService, PrHandOffService>()
             .AddSingleton<IPrTakeBackService, PrTakeBackService>()
             .AddSingleton<IPrEditService, PrEditService>()

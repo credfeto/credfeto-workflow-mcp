@@ -49,6 +49,7 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(PullRequestCreateResponse))]
 [JsonSerializable(typeof(PullRequestEditRequest))]
 [JsonSerializable(typeof(PullRequestEditResponse))]
+[JsonSerializable(typeof(PullRequestCommitResponse[]))]
 [JsonSerializable(typeof(PullRequestHandOffResponse))]
 [JsonSerializable(typeof(PullRequestTakeBackResponse))]
 [JsonSerializable(typeof(PullRequestUpdateRequest))]

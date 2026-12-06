@@ -832,6 +832,34 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void PrFinaliseDependencyTakesRepoAndPr()
+    {
+        JsonElement schema = this.GetTool("pr_finalise_dependency").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void PrFinaliseDependencyIsAnIdempotentNonDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("pr_finalise_dependency");
+
+        Assert.False(
+            tool.ProtocolTool.Annotations?.ReadOnlyHint,
+            userMessage: "pr_finalise_dependency writes a pull request"
+        );
+        Assert.False(
+            tool.ProtocolTool.Annotations?.DestructiveHint,
+            userMessage: "pr_finalise_dependency is not destructive"
+        );
+        Assert.True(
+            tool.ProtocolTool.Annotations?.IdempotentHint,
+            userMessage: "pr_finalise_dependency repeated changes nothing more"
+        );
+    }
+
+    [Fact]
     public void PrTakeBackTakesRepoPrAndBody()
     {
         JsonElement schema = this.GetTool("pr_take_back").ProtocolTool.InputSchema;
@@ -1173,6 +1201,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IPrCreateService>()
             .AddMockedService<IPrEditService>()
             .AddMockedService<IPrSyncLabelsService>()
+            .AddMockedService<IPrFinaliseDependencyService>()
             .AddMockedService<IPrHandOffService>()
             .AddMockedService<IPrTakeBackService>()
             .AddMockedService<IPrReplyService>()

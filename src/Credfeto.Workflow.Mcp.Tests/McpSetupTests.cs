@@ -39,7 +39,7 @@ public sealed class McpSetupTests : TestBase
     // Registered so each tool binds its reader as a service instead of a JSON argument
     private static IServiceCollection AddMockedServices(IServiceCollection services)
     {
-        return services
+        return AddMockedPullRequestServices(services)
             .AddMockedService<IPullRequestCommentsReader>()
             .AddMockedService<IRequiredChecksReader>()
             .AddMockedService<IBranchCompareService>()
@@ -77,11 +77,17 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IRunLogService>()
             .AddMockedService<IRunRerunService>()
             .AddMockedService<IWorkflowRunService>()
-            .AddMockedService<IIssuePlanStatusReader>()
+            .AddMockedService<IIssuePlanStatusReader>();
+    }
+
+    private static IServiceCollection AddMockedPullRequestServices(IServiceCollection services)
+    {
+        return services
             .AddMockedService<IPrCreateService>()
             .AddMockedService<IForkPrCreateService>()
             .AddMockedService<IPrEditService>()
             .AddMockedService<IPrSyncLabelsService>()
+            .AddMockedService<IPrFinaliseDependencyService>()
             .AddMockedService<IPrHandOffService>()
             .AddMockedService<IPrTakeBackService>()
             .AddMockedService<IPrReplyService>()

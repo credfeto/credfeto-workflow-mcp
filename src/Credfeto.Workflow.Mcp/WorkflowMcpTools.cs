@@ -2005,6 +2005,37 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    // Idempotent: a pull request already ready is not marked again, and auto-merge is turned on for the same head
+    [McpServerTool(
+        Name = "pr_finalise_dependency",
+        Title = "Pull request finalise dependency update",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true
+    )]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Finalises a Dependabot pull request: marks it ready and turns on auto-merge as a merge commit, nothing else; never changes the title, description or Workflow board and posts no comment. Refuses before writing anything unless its head is a dependabot/ branch in the repository itself, it was opened by Dependabot and every commit on it is Dependabot's, it is open, has no Blocked or On Hold label and every required check has passed; any other pull request goes through pr_hand_off. Returns Finalised with auto-merge On, Unavailable or NotArmed, Refused with the rule, NotFound, NotFinalised or MayHaveBeenFinalised with the steps already made"
+    )]
+    public static async Task<PrFinaliseDependencyResult> PrFinaliseDependencyAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The pull request number")] int pr,
+        IPrFinaliseDependencyService service,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.FinaliseAsync(repository: repo, pullRequest: pr, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception) when (IsPrFinaliseDependencyError(exception))
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     // Not idempotent: every successful call posts a new comment
     [McpServerTool(
         Name = "pr_take_back",
@@ -2638,6 +2669,17 @@ public sealed class WorkflowMcpTools
                     or BranchNotFoundException
                     or RequiredChecksUnreadableException
                     or PrChecksUnreadableException;
+    }
+
+    private static bool IsPrFinaliseDependencyError(Exception exception)
+    {
+        return exception
+            is ParameterValidationException
+                or PullRequestNotFoundException
+                or CommitNotFoundException
+                or BranchNotFoundException
+                or RequiredChecksUnreadableException
+                or PrChecksUnreadableException;
     }
 
     private static bool IsPrTakeBackError(Exception exception)
