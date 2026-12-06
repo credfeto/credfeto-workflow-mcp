@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text.Json.Serialization;
-using Credfeto.Workflow.GitHub.Checks;
 
 namespace Credfeto.Workflow.GitHub.PullRequests;
 
@@ -11,6 +10,7 @@ internal sealed record PullRequestHandOffResponse(
     [property: JsonPropertyName("state")] string? State,
     [property: JsonPropertyName("draft")] bool? Draft,
     [property: JsonPropertyName("labels")] PullRequestListLabelResponse?[]? Labels,
-    [property: JsonPropertyName("head")] PullRequestRef? Head,
-    [property: JsonPropertyName("base")] PullRequestRef? Base
+    [property: JsonPropertyName("head")] PullRequestHandOffRef? Head,
+    [property: JsonPropertyName("base")] PullRequestHandOffRef? Base,
+    [property: JsonPropertyName("user")] PullRequestListUserResponse? User
 );

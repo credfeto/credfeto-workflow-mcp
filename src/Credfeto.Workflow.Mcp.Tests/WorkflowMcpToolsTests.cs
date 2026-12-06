@@ -66,6 +66,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
     private readonly IPrCreateService _prCreateService;
     private readonly IPrDiffService _prDiffService;
     private readonly IPrEditService _prEditService;
+    private readonly IPrFinaliseDependencyService _prFinaliseDependencyService;
     private readonly IPrHandOffService _prHandOffService;
     private readonly IPrReplyService _prReplyService;
     private readonly IPrTakeBackService _prTakeBackService;
@@ -97,6 +98,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
         this._prCreateService = GetSubstitute<IPrCreateService>();
         this._prDiffService = GetSubstitute<IPrDiffService>();
         this._prEditService = GetSubstitute<IPrEditService>();
+        this._prFinaliseDependencyService = GetSubstitute<IPrFinaliseDependencyService>();
         this._prHandOffService = GetSubstitute<IPrHandOffService>();
         this._prReplyService = GetSubstitute<IPrReplyService>();
         this._prTakeBackService = GetSubstitute<IPrTakeBackService>();
@@ -2395,6 +2397,72 @@ public sealed class WorkflowMcpToolsTests : TestBase
             description: "Closes #55",
             service: this._prHandOffService,
             record: "clean",
+            cancellationToken: this.CancellationToken()
+        );
+    }
+
+    [Fact]
+    public async Task PrFinaliseDependencyReturnsWhatTheServiceAnsweredAsync()
+    {
+        PrFinaliseDependencyResult expected = new(
+            Outcome: PrFinaliseDependencyOutcome.Finalised,
+            Message: REPOSITORY + "#41 was finalised; auto-merge on",
+            HeadSha: "0123456789abcdef0123456789abcdef01234567",
+            AutoMerge: PrHandOffAutoMerge.On,
+            AutoMergeReason: null,
+            StepsDone: null,
+            Rule: null
+        );
+        this.PrFinaliseDependencyServiceCallAsync().Returns(expected);
+
+        PrFinaliseDependencyResult actual = await this.PrFinaliseDependencyAsync();
+
+        Assert.Same(expected: expected, actual: actual);
+    }
+
+    [Fact]
+    public async Task PrFinaliseDependencyValidationFailuresAreReportedToTheCallerAsync()
+    {
+        ParameterValidationException failure = ParameterValidationException.For(
+            parameterName: "pr",
+            rule: "must be above 0"
+        );
+        this.PrFinaliseDependencyServiceCallAsync().ThrowsAsync(failure);
+
+        McpException exception = await Assert.ThrowsAsync<McpException>(this.PrFinaliseDependencyAsync);
+
+        Assert.Equal(expected: failure.Message, actual: exception.Message);
+        Assert.Same(expected: failure, actual: exception.InnerException);
+    }
+
+    [Fact]
+    public async Task PrFinaliseDependencyOtherFailuresAreNotReportedToTheCallerAsync()
+    {
+        GitHubInvalidResponseException failure = new("upstream detail");
+        this.PrFinaliseDependencyServiceCallAsync().ThrowsAsync(failure);
+
+        GitHubInvalidResponseException exception = await Assert.ThrowsAsync<GitHubInvalidResponseException>(
+            this.PrFinaliseDependencyAsync
+        );
+
+        Assert.Same(expected: failure, actual: exception);
+    }
+
+    private ValueTask<PrFinaliseDependencyResult> PrFinaliseDependencyServiceCallAsync()
+    {
+        return this._prFinaliseDependencyService.FinaliseAsync(
+            repository: REPOSITORY,
+            pullRequest: PULL_REQUEST,
+            cancellationToken: Arg.Any<CancellationToken>()
+        );
+    }
+
+    private Task<PrFinaliseDependencyResult> PrFinaliseDependencyAsync()
+    {
+        return WorkflowMcpTools.PrFinaliseDependencyAsync(
+            repo: REPOSITORY,
+            pr: PULL_REQUEST,
+            service: this._prFinaliseDependencyService,
             cancellationToken: this.CancellationToken()
         );
     }
