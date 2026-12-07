@@ -67,6 +67,7 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IRepoViewService>()
             .AddMockedService<IRepoForkService>()
             .AddMockedService<IRepoSyncService>()
+            .AddMockedService<IRepoInvitationService>()
             .AddMockedService<IAuthStatusService>()
             .AddMockedService<IWorkflowListService>()
             .AddMockedService<IDependabotAlertsService>()

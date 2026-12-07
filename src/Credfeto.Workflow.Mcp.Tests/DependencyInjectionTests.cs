@@ -100,6 +100,8 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("repo_view")]
     [InlineData("repo_fork")]
     [InlineData("repo_sync")]
+    [InlineData("repo_invitation_list")]
+    [InlineData("repo_invitation_accept")]
     [InlineData("fork_pr_create")]
     [InlineData("auth_status")]
     [InlineData("code_search")]
@@ -514,6 +516,41 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "repo_sync updates a branch");
         Assert.False(tool.ProtocolTool.Annotations?.DestructiveHint, userMessage: "repo_sync only fast-forwards");
         Assert.True(tool.ProtocolTool.Annotations?.IdempotentHint, userMessage: "repo_sync is idempotent");
+    }
+
+    [Fact]
+    public void RepoInvitationListTakesTheOwner()
+    {
+        JsonElement schema = this.GetTool("repo_invitation_list").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["owner"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["owner"], actual: RequiredNames(schema));
+        Assert.True(
+            this.GetTool("repo_invitation_list").ProtocolTool.Annotations?.ReadOnlyHint,
+            userMessage: "repo_invitation_list only reads"
+        );
+    }
+
+    [Fact]
+    public void RepoInvitationAcceptTakesTheOwnerAndId()
+    {
+        JsonElement schema = this.GetTool("repo_invitation_accept").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["id", "owner"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["id", "owner"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void RepoInvitationAcceptIsAnIdempotentNonDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("repo_invitation_accept");
+
+        Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "repo_invitation_accept accepts");
+        Assert.False(
+            tool.ProtocolTool.Annotations?.DestructiveHint,
+            userMessage: "repo_invitation_accept never declines"
+        );
+        Assert.True(tool.ProtocolTool.Annotations?.IdempotentHint, userMessage: "repo_invitation_accept is idempotent");
     }
 
     [Fact]
@@ -1234,6 +1271,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IRepoViewService>()
             .AddMockedService<IRepoForkService>()
             .AddMockedService<IRepoSyncService>()
+            .AddMockedService<IRepoInvitationService>()
             .AddMockedService<IForkPrCreateService>();
     }
 }

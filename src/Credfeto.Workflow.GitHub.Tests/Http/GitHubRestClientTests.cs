@@ -365,6 +365,37 @@ public sealed class GitHubRestClientTests : GitHubClientTestBase
     }
 
     [Fact]
+    public async Task PatchWithoutABodySendsNoContentAndIgnoresTheAnswerAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(static _ => Responses.Status(HttpStatusCode.NoContent));
+
+        await this.CreateClient(upstream)
+            .PatchAsync(relativeUri: "user/repository_invitations/7", cancellationToken: this.CancellationToken());
+
+        RecordedRequest request = Assert.Single(upstream.Requests);
+        Assert.Equal(expected: HttpMethod.Patch, actual: request.Method);
+        Assert.Equal(
+            expected: new Uri(GitHubServices.ApiBaseUrl + "user/repository_invitations/7"),
+            actual: request.RequestUri
+        );
+        Assert.True(string.IsNullOrEmpty(request.Body), userMessage: "a PATCH without a body sends no content");
+    }
+
+    [Fact]
+    public async Task PatchWithoutABodyFailureStatusThrowsAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(static _ => Responses.Status(HttpStatusCode.Forbidden));
+
+        HttpRequestException exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            this.CreateClient(upstream)
+                .PatchAsync(relativeUri: "user/repository_invitations/7", cancellationToken: this.CancellationToken())
+                .AsTask()
+        );
+
+        Assert.Equal(expected: HttpStatusCode.Forbidden, actual: exception.StatusCode);
+    }
+
+    [Fact]
     public async Task DeleteDeserialisesResponseAsync()
     {
         using RecordingHttpMessageHandler upstream = new(static _ => Responses.Json("""{"id":4,"name":"remaining"}"""));

@@ -1053,6 +1053,60 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    [McpServerTool(Name = "repo_invitation_list", Title = "Repository invitation list", ReadOnly = true)]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Lists the signed-in caller's repository invitations for repositories of one owner, expired ones included, each with its id, repository, inviter, permission, when it was sent and whether it has expired, sorted by repository; more than 1000 invitations is refused rather than listed in part"
+    )]
+    public static async Task<RepoInvitationListResponse> RepoInvitationListAsync(
+        [Description("The owner whose repositories' invitations are listed")] string owner,
+        IRepoInvitationService service,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.ListAsync(owner: owner, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception) when (exception is RepoInvitationFailedException or ParameterValidationException)
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    // Idempotent: an invitation already accepted is gone from the caller's list, so it is reported NotFound
+    [McpServerTool(
+        Name = "repo_invitation_accept",
+        Title = "Repository invitation accept",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true
+    )]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Accepts one of the signed-in caller's repository invitations, giving the caller the access it grants; it never declines one. Returns Accepted with the repository; Refused, naming the rule and changing nothing, when the invitation is for a repository of another owner or has expired, which only a new invitation from the owner fixes; NotFound when the caller has no invitation with that id"
+    )]
+    public static async Task<RepoInvitationAcceptResult> RepoInvitationAcceptAsync(
+        [Description("The owner the invitation's repository must belong to")] string owner,
+        [Description("The invitation's id, from repo_invitation_list")] string id,
+        IRepoInvitationService service,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.AcceptAsync(owner: owner, id: id, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception) when (exception is RepoInvitationFailedException or ParameterValidationException)
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "workflow_list", Title = "Workflow list", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(

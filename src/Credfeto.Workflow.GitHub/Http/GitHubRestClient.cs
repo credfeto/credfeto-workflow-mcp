@@ -162,10 +162,35 @@ public sealed class GitHubRestClient : IGitHubRestClient
         );
     }
 
-    public async ValueTask PostAsync<TRequest>(
+    public ValueTask PostAsync<TRequest>(
         string relativeUri,
         TRequest body,
         JsonTypeInfo<TRequest> requestTypeInfo,
+        CancellationToken cancellationToken
+    )
+    {
+        return this.SendWithoutResponseAsync(
+            method: HttpMethod.Post,
+            relativeUri: relativeUri,
+            createContent: () => JsonContent.Create(inputValue: body, jsonTypeInfo: requestTypeInfo),
+            cancellationToken: cancellationToken
+        );
+    }
+
+    public ValueTask PatchAsync(string relativeUri, CancellationToken cancellationToken)
+    {
+        return this.SendWithoutResponseAsync(
+            method: HttpMethod.Patch,
+            relativeUri: relativeUri,
+            createContent: null,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    private async ValueTask SendWithoutResponseAsync(
+        HttpMethod method,
+        string relativeUri,
+        Func<HttpContent>? createContent,
         CancellationToken cancellationToken
     )
     {
@@ -177,9 +202,9 @@ public sealed class GitHubRestClient : IGitHubRestClient
 
         GitHubHttpExchange exchange = await this.SendAsync(
             httpClient: httpClient,
-            method: HttpMethod.Post,
+            method: method,
             requestUri: requestUri,
-            createContent: () => JsonContent.Create(inputValue: body, jsonTypeInfo: requestTypeInfo),
+            createContent: createContent,
             mediaType: null,
             cancellationToken: cancellationToken
         );
