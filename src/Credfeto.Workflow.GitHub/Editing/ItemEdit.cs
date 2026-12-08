@@ -252,6 +252,20 @@ internal static class ItemEdit
             : new(Outcome: EditWriteOutcome.NotAssigned, Reason: NotAssignedReason([login]), Labels: answeredLabels);
     }
 
+    // Whether the write sent nothing but the assignee, so a refusal of it changed nothing else either
+    public static bool IsAssigneeOnly(EditRequest request, PriorityChange priority)
+    {
+        return request.AssignSelf && request.Title is null && request.Body is null && priority.Labels is null;
+    }
+
+    // An edited result whose assignee was added by the board token says so
+    public static string EditedMessage(EditRequest request, EditWrite written)
+    {
+        return written.Reason.Length == 0
+            ? $"{request.Reference} was edited"
+            : $"{request.Reference} was edited; {written.Reason}";
+    }
+
     // GitHub answers a write that names an assignee it cannot assign, such as an account without push access, as a
     // success and silently leaves that assignee out, so only the assignees in the answer show whether it took
     public static bool AnswerAssigns(IEnumerable<string?>? assignees, string login)

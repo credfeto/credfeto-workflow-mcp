@@ -27,10 +27,17 @@ public sealed class GitHubOptionsValidator : IValidateOptions<GitHubOptions>
             );
         }
 
-        if (!AreValidWriters(options.Board.Writers))
+        if (!AreValidLogins(options.Board.Writers))
         {
             return ValidateOptionsResult.Fail(
                 "GitHub:Board:Writers must only list GitHub logins, each listed once, with no blank entries."
+            );
+        }
+
+        if (!AreValidLogins(options.Claim.Allowed))
+        {
+            return ValidateOptionsResult.Fail(
+                "GitHub:Claim:Allowed must only list GitHub logins, each listed once, with no blank entries."
             );
         }
 
@@ -45,11 +52,11 @@ public sealed class GitHubOptionsValidator : IValidateOptions<GitHubOptions>
     }
 
     // GitHub logins are case-insensitive, so two spellings of the same login are a duplicate
-    private static bool AreValidWriters(IReadOnlyList<string> writers)
+    private static bool AreValidLogins(IReadOnlyList<string> logins)
     {
         HashSet<string> seen = [with(StringComparer.OrdinalIgnoreCase)];
 
-        return writers.All(writer => GitHubNames.IsLogin(writer) && seen.Add(writer));
+        return logins.All(login => GitHubNames.IsLogin(login) && seen.Add(login));
     }
 
     private static ValidateOptionsResult ValidateUpstreamBasePath(string? upstreamBasePath)

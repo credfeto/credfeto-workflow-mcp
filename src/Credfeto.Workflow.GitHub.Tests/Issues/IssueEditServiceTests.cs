@@ -49,11 +49,16 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
 
     private static readonly Uri LabelsUri = new(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/labels");
 
+    private readonly IAssigneeFallbackWriter _assigneeFallbackWriter;
     private readonly ILabelFallbackWriter _labelFallbackWriter;
     private readonly ILeakChecker _leakChecker;
+    private readonly IRepositoryVisibilityLookup _visibilityLookup;
 
     public IssueEditServiceTests()
     {
+        // A substitute allows nobody the assignee override unless a test configures it
+        this._assigneeFallbackWriter = GetSubstitute<IAssigneeFallbackWriter>();
+        this._visibilityLookup = GetSubstitute<IRepositoryVisibilityLookup>();
         // A substitute reports no board token unless a test configures one
         this._labelFallbackWriter = GetSubstitute<ILabelFallbackWriter>();
         this._leakChecker = GetSubstitute<ILeakChecker>();
@@ -130,7 +135,13 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
             logger: this.GetTypedLogger<GitHubRestClient>()
         );
 
-        return new(restClient: rest, leakChecker: this._leakChecker, labelFallbackWriter: this._labelFallbackWriter);
+        return new(
+            restClient: rest,
+            leakChecker: this._leakChecker,
+            labelFallbackWriter: this._labelFallbackWriter,
+            assigneeFallbackWriter: this._assigneeFallbackWriter,
+            visibilityLookup: this._visibilityLookup
+        );
     }
 
     private void BoardTokenAnswers(IReadOnlyList<string> labels, params IReadOnlyList<string> answer)
@@ -1289,5 +1300,229 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
             message: "credfeto/credfeto-workflow-mcp#47 was not edited: could not read the issue"
         );
         Assert.Single(upstream.Requests);
+    }
+
+    private void OverrideAllowedOn(RepositoryVisibility visibility)
+    {
+        this._assigneeFallbackWriter.IsAllowed("steward-warden").Returns(true);
+        this._visibilityLookup.GetVisibilityAsync(
+                repository: REPOSITORY,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(visibility);
+    }
+
+    private void BoardTokenAssigns(params IReadOnlyList<string> assignees)
+    {
+        this._assigneeFallbackWriter.AddAssigneeAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                login: "steward-warden",
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(assignees);
+    }
+
+    private Task DidNotAssignWithTheBoardTokenAsync()
+    {
+        return this
+            ._assigneeFallbackWriter.DidNotReceiveWithAnyArgs()
+            .AddAssigneeAsync(repository: default!, issue: default, login: default!, cancellationToken: default)
+            .AsTask();
+    }
+
+    private Task DidNotReadTheVisibilityAsync()
+    {
+        return this
+            ._visibilityLookup.DidNotReceiveWithAnyArgs()
+            .GetVisibilityAsync(repository: default!, cancellationToken: default)
+            .AsTask();
+    }
+
+    private static RecordingHttpMessageHandler AssignmentDropped()
+    {
+        return Flow(static () => Responses.Json(USER), static () => Issue(), static () => EditedWith(string.Empty));
+    }
+
+    [Fact]
+    public async Task AllowlistedCallerWhoseAssignmentIsDroppedOnAPublicRepositoryIsAssignedWithTheBoardTokenAsync()
+    {
+        this.OverrideAllowedOn(RepositoryVisibility.PUBLIC);
+        this.BoardTokenAssigns("Steward-Warden");
+        using RecordingHttpMessageHandler upstream = AssignmentDropped();
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Edited, actual: result.Outcome);
+        Assert.Equal(
+            expected: "credfeto/credfeto-workflow-mcp#47 was edited; steward-warden was assigned with the server's "
+                + "board token",
+            actual: result.Message
+        );
+        Assert.Equal(expected: new Uri(ISSUE_URL), actual: result.Url);
+        AssertWrite(upstream: upstream, index: 2, body: """{"assignees":["steward-warden"]}""");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task AllowlistedCallerWhoseAssignmentIsRefusedIsAssignedWithTheBoardTokenAsync(HttpStatusCode status)
+    {
+        this.OverrideAllowedOn(RepositoryVisibility.PUBLIC);
+        this.BoardTokenAssigns("steward-warden");
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            () => Responses.Status(status)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Edited, actual: result.Outcome);
+    }
+
+    [Fact]
+    public async Task RefusedWriteWithATitleIsNotOverriddenAsync()
+    {
+        this.OverrideAllowedOn(RepositoryVisibility.PUBLIC);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => Responses.Status(HttpStatusCode.Forbidden)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, title: NEW_TITLE, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        await this.DidNotAssignWithTheBoardTokenAsync();
+    }
+
+    [Theory]
+    [InlineData(RepositoryVisibility.PRIVATE)]
+    [InlineData(RepositoryVisibility.INTERNAL)]
+    [InlineData(RepositoryVisibility.NOT_FOUND)]
+    public async Task AllowlistedCallerOnARepositoryThatIsNotPublicFailsAndChangesNothingAsync(
+        RepositoryVisibility visibility
+    )
+    {
+        this.OverrideAllowedOn(visibility);
+        using RecordingHttpMessageHandler upstream = AssignmentDropped();
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        Assert.Contains(
+            expectedSubstring: "steward-warden was not assigned; GitHub leaves out",
+            actualString: result.Message,
+            comparisonType: StringComparison.Ordinal
+        );
+        await this.DidNotAssignWithTheBoardTokenAsync();
+    }
+
+    [Fact]
+    public async Task UnreadableVisibilityIsNotPublicAndChangesNothingAsync()
+    {
+        this.OverrideAllowedOn(RepositoryVisibility.PUBLIC);
+        this._visibilityLookup.GetVisibilityAsync(
+                repository: REPOSITORY,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new RepositoryVisibilityLookupFailedException("could not read the visibility"));
+        using RecordingHttpMessageHandler upstream = AssignmentDropped();
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        await this.DidNotAssignWithTheBoardTokenAsync();
+    }
+
+    [Fact]
+    public async Task CallerWhoIsNotAllowlistedFailsWithoutAVisibilityReadAsync()
+    {
+        using RecordingHttpMessageHandler upstream = AssignmentDropped();
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        await this.DidNotAssignWithTheBoardTokenAsync();
+        await this.DidNotReadTheVisibilityAsync();
+    }
+
+    [Fact]
+    public async Task CallerWithWriteAccessIsAssignedWithItsOwnTokenAsync()
+    {
+        this.OverrideAllowedOn(RepositoryVisibility.PUBLIC);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            Edited
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        AssertEdited(result);
+        await this.DidNotAssignWithTheBoardTokenAsync();
+        await this.DidNotReadTheVisibilityAsync();
+    }
+
+    [Fact]
+    public async Task ItemAssignedToAnotherUserIsRefusedBeforeAnyOverrideAsync()
+    {
+        this.OverrideAllowedOn(RepositoryVisibility.PUBLIC);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue("""{"login":"credfeto"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Refused, actual: result.Outcome);
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
+        await this.DidNotAssignWithTheBoardTokenAsync();
+    }
+
+    [Fact]
+    public async Task BoardTokenAssignmentGitHubLeavesOutSaysToCommentFirstAsync()
+    {
+        this.OverrideAllowedOn(RepositoryVisibility.PUBLIC);
+        this.BoardTokenAssigns("credfeto");
+        using RecordingHttpMessageHandler upstream = AssignmentDropped();
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        Assert.Equal(
+            expected: "credfeto/credfeto-workflow-mcp#47 was edited but steward-warden was not assigned: GitHub only "
+                + "lets an account without write access be assigned once it has commented on the item, so comment on "
+                + "it first",
+            actual: result.Message
+        );
+    }
+
+    [Fact]
+    public async Task BoardTokenThatCannotAssignFailsAsync()
+    {
+        this.OverrideAllowedOn(RepositoryVisibility.PUBLIC);
+        this._assigneeFallbackWriter.AddAssigneeAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                login: "steward-warden",
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new AssigneeWriteException("could not assign"));
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => Responses.Status(HttpStatusCode.Forbidden)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        Assert.Equal(
+            expected: "credfeto/credfeto-workflow-mcp#47 was not edited: steward-warden was not assigned: the "
+                + "server's board token could not assign it",
+            actual: result.Message
+        );
     }
 }

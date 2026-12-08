@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Credfeto.Workflow.GitHub.Advisories;
+using Credfeto.Workflow.GitHub.Assignees;
 using Credfeto.Workflow.GitHub.Auth;
 using Credfeto.Workflow.GitHub.Board;
 using Credfeto.Workflow.GitHub.Board.Provisioning;
@@ -137,6 +138,7 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(LabelTimelineEventResponse[]))]
 [JsonSerializable(typeof(LabelHistoryEventResponse[]))]
 [JsonSerializable(typeof(LabelAddRequest))]
+[JsonSerializable(typeof(AssigneesAddRequest))]
 [JsonSerializable(typeof(LabelCreateRequest))]
 [JsonSerializable(typeof(LabelResponse))]
 [JsonSerializable(typeof(LabelUpdateRequest))]

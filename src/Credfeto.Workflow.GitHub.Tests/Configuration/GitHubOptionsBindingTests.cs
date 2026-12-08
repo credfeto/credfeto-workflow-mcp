@@ -152,6 +152,40 @@ public sealed class GitHubOptionsBindingTests : TestBase
     }
 
     [Fact]
+    public async Task ClaimAllowedIsEmptyWhenNotConfiguredAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build();
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Empty(options.Claim.Allowed);
+    }
+
+    [Fact]
+    public async Task ClaimAllowedIsBoundFromGitHubClaimSectionAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(claimAllowed: ["steward-warden", "octocat"]);
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Equal(
+            expected: ["steward-warden", "octocat"],
+            actual: options.Claim.Allowed,
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task InvalidClaimAllowedFailsValidationAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(claimAllowed: ["octocat", "OctoCat"]);
+
+        IOptions<GitHubOptions> options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>();
+
+        Assert.Throws<OptionsValidationException>(() => options.Value);
+    }
+
+    [Fact]
     public async Task InvalidUpstreamBasePathFailsValidationAsync()
     {
         await using ServiceProvider serviceProvider = GitHubServices.Build(upstreamBasePath: "api/v3");

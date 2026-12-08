@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -47,10 +48,15 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
 
     private static readonly Uri LabelsUri = new(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/labels");
 
+    private readonly IAssigneeFallbackWriter _assigneeFallbackWriter;
     private readonly ILeakChecker _leakChecker;
+    private readonly IRepositoryVisibilityLookup _visibilityLookup;
 
     public PrEditServiceTests()
     {
+        // A substitute allows nobody the assignee override unless a test configures it
+        this._assigneeFallbackWriter = GetSubstitute<IAssigneeFallbackWriter>();
+        this._visibilityLookup = GetSubstitute<IRepositoryVisibilityLookup>();
         this._leakChecker = GetSubstitute<ILeakChecker>();
         this._leakChecker.CheckRepositoryReferencesAsync(
                 repository: Arg.Any<string>(),
@@ -117,7 +123,12 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
             logger: this.GetTypedLogger<GitHubRestClient>()
         );
 
-        return new(restClient: rest, leakChecker: this._leakChecker);
+        return new(
+            restClient: rest,
+            leakChecker: this._leakChecker,
+            assigneeFallbackWriter: this._assigneeFallbackWriter,
+            visibilityLookup: this._visibilityLookup
+        );
     }
 
     private async Task<PrEditResult> EditAsync(
@@ -1031,5 +1042,110 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
             message: "credfeto/credfeto-workflow-mcp#87 was not edited: could not read the pull request"
         );
         Assert.Single(upstream.Requests);
+    }
+
+    private void OverrideAllowedOn(RepositoryVisibility visibility, IReadOnlyList<string> assignees)
+    {
+        this._assigneeFallbackWriter.IsAllowed("steward-warden").Returns(true);
+        this._visibilityLookup.GetVisibilityAsync(
+                repository: REPOSITORY,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(visibility);
+        this._assigneeFallbackWriter.AddAssigneeAsync(
+                repository: REPOSITORY,
+                issue: PULL_REQUEST,
+                login: "steward-warden",
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(assignees);
+    }
+
+    private Task DidNotOverrideAsync()
+    {
+        return this
+            ._assigneeFallbackWriter.DidNotReceiveWithAnyArgs()
+            .AddAssigneeAsync(repository: default!, issue: default, login: default!, cancellationToken: default)
+            .AsTask();
+    }
+
+    private static RecordingHttpMessageHandler PullRequestAssignmentDropped()
+    {
+        return Flow(
+            static () => Responses.Json(USER),
+            static () => PullRequest(),
+            static () => Responses.Json("""{"number":87,"assignees":[]}""")
+        );
+    }
+
+    [Fact]
+    public async Task AllowlistedCallerOnAPublicRepositoryIsAssignedToThePullRequestWithTheBoardTokenAsync()
+    {
+        this.OverrideAllowedOn(visibility: RepositoryVisibility.PUBLIC, assignees: ["steward-warden"]);
+        using RecordingHttpMessageHandler upstream = PullRequestAssignmentDropped();
+
+        PrEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: PrEditOutcome.Edited, actual: result.Outcome);
+        Assert.Equal(
+            expected: "credfeto/credfeto-workflow-mcp#87 was edited; steward-warden was assigned with the server's "
+                + "board token",
+            actual: result.Message
+        );
+        Assert.Equal(expected: new Uri(PULL_REQUEST_URL), actual: result.Url);
+    }
+
+    [Fact]
+    public async Task AllowlistedCallerOnAPrivateRepositoryIsNotAssignedAndNothingChangesAsync()
+    {
+        this.OverrideAllowedOn(visibility: RepositoryVisibility.PRIVATE, assignees: ["steward-warden"]);
+        using RecordingHttpMessageHandler upstream = PullRequestAssignmentDropped();
+
+        PrEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: PrEditOutcome.NotAssigned, actual: result.Outcome);
+        await this.DidNotOverrideAsync();
+    }
+
+    [Fact]
+    public async Task CallerWhoIsNotAllowlistedIsNotAssignedToThePullRequestAsync()
+    {
+        using RecordingHttpMessageHandler upstream = PullRequestAssignmentDropped();
+
+        PrEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: PrEditOutcome.NotAssigned, actual: result.Outcome);
+        await this.DidNotOverrideAsync();
+    }
+
+    [Fact]
+    public async Task BoardTokenAssignmentLeftOutOfThePullRequestIsNotAssignedAsync()
+    {
+        this.OverrideAllowedOn(visibility: RepositoryVisibility.PUBLIC, assignees: []);
+        using RecordingHttpMessageHandler upstream = PullRequestAssignmentDropped();
+
+        PrEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: PrEditOutcome.NotAssigned, actual: result.Outcome);
+        Assert.EndsWith(
+            expectedEndString: "once it has commented on the item, so comment on it first",
+            actualString: result.Message,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task PullRequestAssignedToAnotherUserIsRefusedBeforeAnyOverrideAsync()
+    {
+        this.OverrideAllowedOn(visibility: RepositoryVisibility.PUBLIC, assignees: ["steward-warden"]);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => PullRequest("""{"login":"credfeto"}""")
+        );
+
+        PrEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: PrEditOutcome.Refused, actual: result.Outcome);
+        await this.DidNotOverrideAsync();
     }
 }
