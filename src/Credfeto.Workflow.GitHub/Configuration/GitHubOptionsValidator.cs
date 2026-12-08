@@ -41,6 +41,18 @@ public sealed class GitHubOptionsValidator : IValidateOptions<GitHubOptions>
             );
         }
 
+        if (!AreValidLogins(options.Approval.IgnoredLogins))
+        {
+            return ValidateOptionsResult.Fail(
+                "GitHub:Approval:IgnoredLogins must only list GitHub logins, each listed once, with no blank entries."
+            );
+        }
+
+        if (!GitHubNames.IsLogin(options.Approval.EffectivePrCreatorLogin))
+        {
+            return ValidateOptionsResult.Fail("PR_CREATOR_LOGIN must be a GitHub login when it is set.");
+        }
+
         ValidateOptionsResult apiBaseUrlResult = ValidateApiBaseUrl(options.ApiBaseUrl);
 
         return apiBaseUrlResult.Failed ? apiBaseUrlResult : ValidateUpstreamBasePath(options.UpstreamBasePath);

@@ -25,6 +25,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "issue_create",
         "issue_edit",
         "issue_list",
+        "issue_plan_approval",
         "issue_plan_status",
         "issue_post_plan",
         "issue_search",
@@ -155,6 +156,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("label_list")]
     [InlineData("repo_collaborators")]
     [InlineData("issue_plan_status")]
+    [InlineData("issue_plan_approval")]
     [InlineData("pr_checks")]
     [InlineData("pr_checks_wait")]
     [InlineData("pr_status")]
@@ -221,6 +223,16 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     public void IssuePlanStatusTakesRepoAndIssue()
     {
         JsonElement schema = this.GetTool("issue_plan_status").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["issue", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
+    }
+
+    // The ignored logins and PR creator come from server configuration, so the caller cannot pass them
+    [Fact]
+    public void IssuePlanApprovalTakesRepoAndIssue()
+    {
+        JsonElement schema = this.GetTool("issue_plan_approval").ProtocolTool.InputSchema;
 
         Assert.Equal(expected: ["issue", "repo"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
@@ -1235,6 +1247,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IRunRerunService>()
             .AddMockedService<IWorkflowRunService>()
             .AddMockedService<IIssuePlanStatusReader>()
+            .AddMockedService<IIssuePlanApprovalReader>()
             .AddMockedService<IPrCreateService>()
             .AddMockedService<IPrEditService>()
             .AddMockedService<IPrSyncLabelsService>()

@@ -263,6 +263,60 @@ public sealed class GitHubOptionsValidatorTests : TestBase
         );
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("prpixie")]
+    [InlineData("prpixie,ci-bot")]
+    public void ValidApprovalIgnoredLoginsSucceed(string ignored)
+    {
+        ValidateOptionsResult result = this.ValidateApproval(ignored: ignored, prCreatorLogin: null);
+
+        Assert.True(condition: result.Succeeded, userMessage: result.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData(",")]
+    [InlineData("ci-bot, ")]
+    [InlineData("ci-bot,CI-Bot")]
+    [InlineData("ci bot")]
+    [InlineData("credfeto/x")]
+    public void InvalidApprovalIgnoredLoginsFail(string ignored)
+    {
+        ValidateOptionsResult result = this.ValidateApproval(ignored: ignored, prCreatorLogin: null);
+
+        Assert.Equal(
+            expected: "GitHub:Approval:IgnoredLogins must only list GitHub logins, each listed once, with no blank entries.",
+            actual: result.FailureMessage
+        );
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("prpixie")]
+    [InlineData(" other-creator ")]
+    public void ValidPrCreatorLoginSucceeds(string? prCreatorLogin)
+    {
+        ValidateOptionsResult result = this.ValidateApproval(ignored: "", prCreatorLogin: prCreatorLogin);
+
+        Assert.True(condition: result.Succeeded, userMessage: result.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData("bad login")]
+    [InlineData("credfeto/x")]
+    [InlineData("dotted.login")]
+    public void InvalidPrCreatorLoginFails(string prCreatorLogin)
+    {
+        ValidateOptionsResult result = this.ValidateApproval(ignored: "", prCreatorLogin: prCreatorLogin);
+
+        Assert.Equal(
+            expected: "PR_CREATOR_LOGIN must be a GitHub login when it is set.",
+            actual: result.FailureMessage
+        );
+    }
+
     [Fact]
     public void InvalidApiBaseUrlIsReportedBeforeUpstreamBasePath()
     {
@@ -320,6 +374,23 @@ public sealed class GitHubOptionsValidatorTests : TestBase
             {
                 ApiBaseUrl = new Uri("https://api.github.com/"),
                 Claim = new GitHubClaimOptions { Allowed = allowed.Length == 0 ? [] : allowed.Split(',') },
+            }
+        );
+    }
+
+    // An empty string is nobody; otherwise the logins are separated by commas, so blank entries can be listed
+    private ValidateOptionsResult ValidateApproval(string ignored, string? prCreatorLogin)
+    {
+        return this._validator.Validate(
+            name: null,
+            options: new GitHubOptions
+            {
+                ApiBaseUrl = new Uri("https://api.github.com/"),
+                Approval = new GitHubApprovalOptions
+                {
+                    IgnoredLogins = ignored.Length == 0 ? [] : ignored.Split(','),
+                    PrCreatorLogin = prCreatorLogin,
+                },
             }
         );
     }

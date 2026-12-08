@@ -22,4 +22,6 @@ public sealed class GitHubOptions
     public GitHubBoardOptions Board { get; set; } = new();
 
     public GitHubClaimOptions Claim { get; set; } = new();
+
+    public GitHubApprovalOptions Approval { get; set; } = new();
 }
