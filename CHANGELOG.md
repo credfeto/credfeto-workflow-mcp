@@ -15,7 +15,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - repo_invitation_list and repo_invitation_accept MCP tools for the caller's invitations - #223
 - Issue, PR and fork PR creation now create and link a missing Workflow project via the board token
 - issue_edit/pr_edit assign allowlisted callers with the board token on public repositories - #225
-- issue_plan_approval MCP tool returning the plan-approval verdict (#211)
+- issue_plan_approval MCP tool reports whether a trusted human approved the latest plan - #211
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
