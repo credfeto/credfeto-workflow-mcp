@@ -1692,7 +1692,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "issue_edit", Title = "Issue edit", ReadOnly = false, Destructive = true, Idempotent = true)]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Edits an issue in one write: replaces its title and body, replaces its priority label so it has exactly one, and adds the signed-in account to its assignees, keeping the others, but refuses (writing nothing) when the item is already assigned to another user and not to the signed-in account, or when it carries the Security priority and another priority is asked for; the title and body are leak checked before anything is written. Returns Edited or Unchanged with the issue URL (Edited with the old and new priority when the priority changed), Refused with the rule and line, NotFound (a pull request number is not found) or Failed, which includes an edit GitHub made without the signed-in account because it cannot be assigned in the repository. When GitHub leaves out the new priority or keeps another one, the server's board token sets the labels; when it cannot, the result carries a note naming the missing priority and any other priority left on the issue"
+        "Edits an issue in one write: replaces its title and body, replaces its priority label so it has exactly one, and adds the signed-in account to its assignees, keeping the others, but refuses (writing nothing) when the item is already assigned to another user and not to the signed-in account, or when it carries the Security priority and another priority is asked for; the title and body are leak checked before anything is written. Returns Edited or Unchanged with the issue URL (Edited with the old and new priority when the priority changed), Refused with the rule and line, NotFound (a pull request number is not found) or Failed, which includes an edit GitHub made without the signed-in account because it cannot be assigned in the repository. On a public repository where the signed-in account cannot be assigned, an account listed in the server's GitHub:Claim:Allowed setting gets the label claimed-by:<login>, added with the server's board token, and the outcome Claimed instead; the orchestrator honours that label like an assignee, so another account's claimed-by label is refused like another assignee, and unclaim removes the caller's own label (Unclaimed), never another's. When GitHub leaves out the new priority or keeps another one, the server's board token sets the labels; when it cannot, the result carries a note naming the missing priority and any other priority left on the issue"
     )]
     public static async Task<IssueEditResult> IssueEditAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -1704,9 +1704,13 @@ public sealed class WorkflowMcpTools
             string? title = null,
         [Description("The new issue body, in Markdown")] string? body = null,
         [Description(
-            "Whether to add the signed-in account to the issue's assignees; refused when the issue is already assigned to another user"
+            "Whether to add the signed-in account to the issue's assignees; refused when the issue is already assigned to another user or carries another account's claimed-by label"
         )]
             bool assignSelf = false,
+        [Description(
+            "Whether to remove the signed-in account's own claimed-by label from the issue; assignees are never changed, and it cannot be given with assignSelf"
+        )]
+            bool unclaim = false,
         [Description(PRIORITY_EDIT_DESCRIPTION)] string? priority = null,
         CancellationToken cancellationToken = default
     )
@@ -1720,6 +1724,7 @@ public sealed class WorkflowMcpTools
                 body: body,
                 priority: priority,
                 assignSelf: assignSelf,
+                unclaim: unclaim,
                 cancellationToken: cancellationToken
             );
         }
@@ -2138,7 +2143,7 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Edits a pull request in one write: replaces its title and description, replaces its priority label so it has exactly one, and adds the signed-in account to its assignees, keeping the others, but refuses (writing nothing) when the item is already assigned to another user and not to the signed-in account, or when it carries the Security priority and another priority is asked for; the title and description are leak checked before anything is written. Returns Edited or Unchanged with the pull request URL (Edited with the old and new priority when the priority changed), Refused with the rule and line, NotFound, NotEdited, MayHaveBeenEdited or NotAssigned (edited, but GitHub left out the signed-in account because it cannot be assigned in the repository)"
+        "Edits a pull request in one write: replaces its title and description, replaces its priority label so it has exactly one, and adds the signed-in account to its assignees, keeping the others, but refuses (writing nothing) when the item is already assigned to another user and not to the signed-in account, or when it carries the Security priority and another priority is asked for; the title and description are leak checked before anything is written. Returns Edited or Unchanged with the pull request URL (Edited with the old and new priority when the priority changed), Refused with the rule and line, NotFound, NotEdited, MayHaveBeenEdited or NotAssigned (edited, but GitHub left out the signed-in account because it cannot be assigned in the repository). On a public repository where the signed-in account cannot be assigned, an account listed in the server's GitHub:Claim:Allowed setting gets the label claimed-by:<login>, added with the server's board token, and the outcome Claimed instead; the orchestrator honours that label like an assignee, so another account's claimed-by label is refused like another assignee, and unclaim removes the caller's own label (Unclaimed), never another's"
     )]
     public static async Task<PrEditResult> PrEditAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -2150,9 +2155,13 @@ public sealed class WorkflowMcpTools
             string? title = null,
         [Description("The new pull request description, in Markdown")] string? body = null,
         [Description(
-            "Whether to add the signed-in account to the pull request's assignees; refused when the pull request is already assigned to another user"
+            "Whether to add the signed-in account to the pull request's assignees; refused when the pull request is already assigned to another user or carries another account's claimed-by label"
         )]
             bool assignSelf = false,
+        [Description(
+            "Whether to remove the signed-in account's own claimed-by label from the pull request; assignees are never changed, and it cannot be given with assignSelf"
+        )]
+            bool unclaim = false,
         [Description(PRIORITY_EDIT_DESCRIPTION)] string? priority = null,
         CancellationToken cancellationToken = default
     )
@@ -2166,6 +2175,7 @@ public sealed class WorkflowMcpTools
                 body: body,
                 priority: priority,
                 assignSelf: assignSelf,
+                unclaim: unclaim,
                 cancellationToken: cancellationToken
             );
         }

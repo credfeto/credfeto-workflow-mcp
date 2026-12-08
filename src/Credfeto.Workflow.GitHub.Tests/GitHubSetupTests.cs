@@ -132,6 +132,12 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void ClaimLabelWriterShouldBeRegistered()
+    {
+        this.RequireService<IClaimLabelWriter>();
+    }
+
+    [Fact]
     public void WorkflowStatusResolverShouldBeRegistered()
     {
         this.RequireService<IWorkflowStatusResolver>();

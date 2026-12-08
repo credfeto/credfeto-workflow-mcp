@@ -12,4 +12,6 @@ public enum PrEditOutcome
     NotEdited,
     MayHaveBeenEdited,
     NotAssigned,
+    Claimed,
+    Unclaimed,
 }

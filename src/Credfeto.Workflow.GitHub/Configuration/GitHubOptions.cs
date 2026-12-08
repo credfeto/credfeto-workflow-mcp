@@ -20,4 +20,6 @@ public sealed class GitHubOptions
     public string? UpstreamBasePath { get; set; }
 
     public GitHubBoardOptions Board { get; set; } = new();
+
+    public GitHubClaimOptions Claim { get; set; } = new();
 }

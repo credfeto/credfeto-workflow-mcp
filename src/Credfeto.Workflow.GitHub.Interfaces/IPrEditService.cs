@@ -13,6 +13,7 @@ public interface IPrEditService
         string? body,
         string? priority,
         bool assignSelf,
+        bool unclaim,
         CancellationToken cancellationToken
     );
 }

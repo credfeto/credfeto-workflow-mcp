@@ -61,7 +61,8 @@ public sealed class PrSyncLabelsService : IPrSyncLabelsService
             Title: null,
             Body: null,
             Priority: null,
-            AssignSelf: assignSelf
+            AssignSelf: assignSelf,
+            Unclaim: false
         );
 
         return this.SyncValidAsync(request: request, cancellationToken: cancellationToken);

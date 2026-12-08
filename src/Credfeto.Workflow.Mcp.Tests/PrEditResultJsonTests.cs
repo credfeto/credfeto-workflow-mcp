@@ -94,6 +94,27 @@ public sealed class PrEditResultJsonTests : TestBase
         );
     }
 
+    [Theory]
+    [InlineData(PrEditOutcome.Claimed, "Claimed")]
+    [InlineData(PrEditOutcome.Unclaimed, "Unclaimed")]
+    public static void AClaimOutcomeHoldsItsUrl(PrEditOutcome outcome, string name)
+    {
+        AssertRoundTrips(
+            result: new(
+                Outcome: outcome,
+                Message: "claimed",
+                Url: new Uri("https://github.com/credfeto/credfeto-workflow-mcp/pull/87"),
+                Rule: null,
+                LineNumber: null,
+                OldPriority: null,
+                NewPriority: null
+            ),
+            json: "{\"outcome\":\""
+                + name
+                + "\",\"message\":\"claimed\",\"url\":\"https://github.com/credfeto/credfeto-workflow-mcp/pull/87\"}"
+        );
+    }
+
     private static void AssertRoundTrips(PrEditResult result, string json)
     {
         string actual = JsonSerializer.Serialize(value: result, jsonTypeInfo: AppJsonContext.Default.PrEditResult);

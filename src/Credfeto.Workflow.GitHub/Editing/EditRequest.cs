@@ -12,10 +12,14 @@ internal readonly record struct EditRequest(
     string? Title,
     string? Body,
     string? Priority,
-    bool AssignSelf
+    bool AssignSelf,
+    bool Unclaim
 )
 {
     public string NumberText => this.Number.ToString(CultureInfo.InvariantCulture);
 
     public string Reference => $"{this.Repository}#{this.NumberText}";
+
+    // Whether the signed-in account has to be read, to assign it or to remove its own claim label
+    public bool NeedsLogin => this.AssignSelf || this.Unclaim;
 }

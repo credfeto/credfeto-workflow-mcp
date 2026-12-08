@@ -1442,6 +1442,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
             body: ISSUE_BODY,
             priority: EDIT_PRIORITY,
             assignSelf: true,
+            unclaim: false,
             cancellationToken: Arg.Any<CancellationToken>()
         );
     }
@@ -2623,6 +2624,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
             body: "Closes #44",
             priority: EDIT_PRIORITY,
             assignSelf: true,
+            unclaim: false,
             cancellationToken: Arg.Any<CancellationToken>()
         );
     }

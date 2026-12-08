@@ -43,17 +43,32 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
 
     private const string LOW_LABEL = """{"name":"Low","color":"cc8899","description":"Low Priority"}""";
 
+    private const string CLAIM_LABEL = "claimed-by:steward-warden";
+
+    private const string CLAIMED_MESSAGE =
+        "credfeto/credfeto-workflow-mcp#47 was claimed with the label 'claimed-by:steward-warden', as steward-warden "
+        + "cannot be assigned in the repository";
+
     private static readonly Uri IssueUri = new(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/issues/47");
 
     private static readonly Uri UserUri = new(GitHubServices.ApiBaseUrl + "user");
 
     private static readonly Uri LabelsUri = new(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/labels");
 
+    private static readonly Uri AssigneeUri = new(
+        GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/assignees/steward-warden"
+    );
+
+    private readonly IClaimLabelWriter _claimLabelWriter;
     private readonly ILabelFallbackWriter _labelFallbackWriter;
     private readonly ILeakChecker _leakChecker;
+    private readonly IRepositoryVisibilityLookup _visibilityLookup;
 
     public IssueEditServiceTests()
     {
+        // A substitute allows nobody to claim and reports no board token unless a test configures it
+        this._claimLabelWriter = GetSubstitute<IClaimLabelWriter>();
+        this._visibilityLookup = GetSubstitute<IRepositoryVisibilityLookup>();
         // A substitute reports no board token unless a test configures one
         this._labelFallbackWriter = GetSubstitute<ILabelFallbackWriter>();
         this._leakChecker = GetSubstitute<ILeakChecker>();
@@ -130,7 +145,13 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
             logger: this.GetTypedLogger<GitHubRestClient>()
         );
 
-        return new(restClient: rest, leakChecker: this._leakChecker, labelFallbackWriter: this._labelFallbackWriter);
+        return new(
+            restClient: rest,
+            leakChecker: this._leakChecker,
+            labelFallbackWriter: this._labelFallbackWriter,
+            claimLabelWriter: this._claimLabelWriter,
+            visibilityLookup: this._visibilityLookup
+        );
     }
 
     private void BoardTokenAnswers(IReadOnlyList<string> labels, params IReadOnlyList<string> answer)
@@ -160,7 +181,8 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         string? title = null,
         string? body = null,
         string? priority = null,
-        bool assignSelf = false
+        bool assignSelf = false,
+        bool unclaim = false
     )
     {
         return await this.CreateService(upstream)
@@ -171,6 +193,7 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
                 body: body,
                 priority: priority,
                 assignSelf: assignSelf,
+                unclaim: unclaim,
                 cancellationToken: this.CancellationToken()
             );
     }
@@ -1289,5 +1312,356 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
             message: "credfeto/credfeto-workflow-mcp#47 was not edited: could not read the issue"
         );
         Assert.Single(upstream.Requests);
+    }
+
+    private void ClaimsAllowedOn(RepositoryVisibility visibility)
+    {
+        this._claimLabelWriter.IsConfigured.Returns(true);
+        this._claimLabelWriter.IsAllowed("steward-warden").Returns(true);
+        this._visibilityLookup.GetVisibilityAsync(
+                repository: REPOSITORY,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(visibility);
+    }
+
+    private void ClaimLabelAnswers(params IReadOnlyList<string> labels)
+    {
+        this._claimLabelWriter.AddAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                label: CLAIM_LABEL,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(labels);
+    }
+
+    private Task DidNotAddAClaimLabelAsync()
+    {
+        return this
+            ._claimLabelWriter.DidNotReceiveWithAnyArgs()
+            .AddAsync(repository: default!, issue: default, label: default!, cancellationToken: default)
+            .AsTask();
+    }
+
+    private Task DidNotReadTheVisibilityAsync()
+    {
+        return this
+            ._visibilityLookup.DidNotReceiveWithAnyArgs()
+            .GetVisibilityAsync(repository: default!, cancellationToken: default)
+            .AsTask();
+    }
+
+    private Task DidNotRemoveAClaimLabelAsync()
+    {
+        return this
+            ._claimLabelWriter.DidNotReceiveWithAnyArgs()
+            .RemoveAsync(repository: default!, issue: default, label: default!, cancellationToken: default)
+            .AsTask();
+    }
+
+    private static IReadOnlyList<string> Remaining(params IReadOnlyList<string> labels)
+    {
+        return labels;
+    }
+
+    private static void AssertCheckedTheAssignee(RecordingHttpMessageHandler upstream, int index)
+    {
+        Assert.Equal(expected: HttpMethod.Get, actual: upstream.Requests[index].Method);
+        Assert.Equal(expected: AssigneeUri, actual: upstream.Requests[index].RequestUri);
+    }
+
+    [Fact]
+    public async Task AllowlistedCallerWhoCannotBeAssignedOnAPublicRepositoryIsClaimedWithALabelAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        this.ClaimLabelAnswers("Low", CLAIM_LABEL);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => Responses.Status(HttpStatusCode.NotFound)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Claimed, actual: result.Outcome);
+        Assert.Equal(expected: CLAIMED_MESSAGE, actual: result.Message);
+        Assert.Equal(expected: new Uri(ISSUE_URL), actual: result.Url);
+        AssertCheckedTheAssignee(upstream: upstream, index: 2);
+        Assert.Equal(expected: 3, actual: upstream.Requests.Count);
+    }
+
+    [Fact]
+    public async Task ClaimWithATitleWritesTheTitleWithoutTheAssigneeAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        this.ClaimLabelAnswers(CLAIM_LABEL);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => Responses.Status(HttpStatusCode.NotFound),
+            static () => EditedWith(string.Empty)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, title: NEW_TITLE, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Claimed, actual: result.Outcome);
+        Assert.StartsWith(
+            expectedStartString: "credfeto/credfeto-workflow-mcp#47 was edited and claimed with the label",
+            actualString: result.Message,
+            comparisonType: StringComparison.Ordinal
+        );
+        AssertWrite(upstream: upstream, index: 3, body: """{"title":"tool(cfwf): new title"}""");
+    }
+
+    [Fact]
+    public async Task AssigneeGitHubLeavesOutAfterTheCheckIsClaimedWithALabelAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        this.ClaimLabelAnswers(CLAIM_LABEL);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => Responses.Status(HttpStatusCode.NoContent),
+            static () => EditedWith(string.Empty)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Claimed, actual: result.Outcome);
+        AssertWrite(upstream: upstream, index: 3, body: """{"assignees":["steward-warden"]}""");
+    }
+
+    [Fact]
+    public async Task AllowlistedCallerWhoCanBeAssignedIsAssignedWithoutALabelAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => Responses.Status(HttpStatusCode.NoContent),
+            Edited
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        AssertEdited(result);
+        AssertCheckedTheAssignee(upstream: upstream, index: 2);
+        AssertWrite(upstream: upstream, index: 3, body: """{"assignees":["steward-warden"]}""");
+        await this.DidNotAddAClaimLabelAsync();
+    }
+
+    [Theory]
+    [InlineData(RepositoryVisibility.PRIVATE)]
+    [InlineData(RepositoryVisibility.INTERNAL)]
+    [InlineData(RepositoryVisibility.NOT_FOUND)]
+    public async Task AllowlistedCallerOnARepositoryThatIsNotPublicFailsWithoutALabelAsync(
+        RepositoryVisibility visibility
+    )
+    {
+        this.ClaimsAllowedOn(visibility);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => EditedWith(string.Empty)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        Assert.Contains(
+            expectedSubstring: "steward-warden was not assigned",
+            actualString: result.Message,
+            comparisonType: StringComparison.Ordinal
+        );
+        AssertWrite(upstream: upstream, index: 2, body: """{"assignees":["steward-warden"]}""");
+        await this.DidNotAddAClaimLabelAsync();
+    }
+
+    [Fact]
+    public async Task UnreadableVisibilityIsNotPublicAndAddsNoLabelAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        this._visibilityLookup.GetVisibilityAsync(
+                repository: REPOSITORY,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new RepositoryVisibilityLookupFailedException("could not read the visibility"));
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => EditedWith(string.Empty)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        await this.DidNotAddAClaimLabelAsync();
+    }
+
+    [Fact]
+    public async Task CallerWhoIsNotAllowlistedFailsWithoutALabelOrAVisibilityReadAsync()
+    {
+        this._claimLabelWriter.IsConfigured.Returns(true);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => EditedWith(string.Empty)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        AssertWrite(upstream: upstream, index: 2, body: """{"assignees":["steward-warden"]}""");
+        await this.DidNotAddAClaimLabelAsync();
+        await this.DidNotReadTheVisibilityAsync();
+    }
+
+    [Fact]
+    public async Task ClaimLabelThatCannotBeAddedFailsAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        this._claimLabelWriter.AddAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                label: CLAIM_LABEL,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new LabelWriteException("could not add the label"));
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => Responses.Status(HttpStatusCode.NotFound)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        Assert.Equal(
+            expected: "credfeto/credfeto-workflow-mcp#47 was not edited: steward-warden was not assigned, as it cannot "
+                + "be assigned in the repository, and the label 'claimed-by:steward-warden' could not be added with "
+                + "the board token",
+            actual: result.Message
+        );
+    }
+
+    [Fact]
+    public async Task ClaimLabelGitHubLeavesOutFailsAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        this.ClaimLabelAnswers("Low");
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Issue(),
+            static () => Responses.Status(HttpStatusCode.NotFound)
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+    }
+
+    [Theory]
+    [InlineData("""{"name":"claimed-by:credfeto"}""")]
+    [InlineData("""{"name":"Claimed-By:octocat"},{"name":"claimed-by:steward-warden"}""")]
+    public async Task AssignSelfOnAnItemClaimedByAnotherUserIsRefusedAndWritesNothingAsync(string labels)
+    {
+        using RecordingHttpMessageHandler upstream = Flow(static () => Responses.Json(USER), () => Labelled(labels));
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, title: NEW_TITLE, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Refused, actual: result.Outcome);
+        Assert.Equal(expected: "already assigned to another user", actual: result.Rule);
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
+    }
+
+    [Fact]
+    public async Task ReclaimingWithTheCallersOwnLabelIsUnchangedAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Labelled("""{"name":"Claimed-By:Steward-Warden"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, assignSelf: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Unchanged, actual: result.Outcome);
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
+        await this.DidNotAddAClaimLabelAsync();
+    }
+
+    [Fact]
+    public async Task UnclaimRemovesTheCallersOwnLabelAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        this._claimLabelWriter.RemoveAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                label: CLAIM_LABEL,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(Remaining("Low"));
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Labelled("""{"name":"Low"},{"name":"claimed-by:steward-warden"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, unclaim: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Unclaimed, actual: result.Outcome);
+        Assert.Equal(
+            expected: "credfeto/credfeto-workflow-mcp#47 had its label 'claimed-by:steward-warden' removed",
+            actual: result.Message
+        );
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
+    }
+
+    [Fact]
+    public async Task UnclaimNeverRemovesAnotherUsersLabelAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PUBLIC);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Labelled("""{"name":"claimed-by:credfeto"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, unclaim: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Unchanged, actual: result.Outcome);
+        await this.DidNotRemoveAClaimLabelAsync();
+    }
+
+    [Fact]
+    public async Task UnclaimOnARepositoryThatIsNotPublicRemovesNothingAsync()
+    {
+        this.ClaimsAllowedOn(RepositoryVisibility.PRIVATE);
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Responses.Json(USER),
+            static () => Labelled("""{"name":"claimed-by:steward-warden"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, unclaim: true);
+
+        Assert.Equal(expected: IssueEditOutcome.Failed, actual: result.Outcome);
+        Assert.Equal(
+            expected: "credfeto/credfeto-workflow-mcp#47 was not edited: the label 'claimed-by:steward-warden' was not "
+                + "removed, as claim labels are only removed on a public repository, with the board token",
+            actual: result.Message
+        );
+        await this.DidNotRemoveAClaimLabelAsync();
+    }
+
+    [Fact]
+    public async Task AssignSelfWithUnclaimIsRefusedWithoutCallingGitHubAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Flow();
+
+        ParameterValidationException exception = await Assert.ThrowsAsync<ParameterValidationException>(() =>
+            this.EditAsync(upstream: upstream, assignSelf: true, unclaim: true)
+        );
+
+        Assert.Equal(expected: "unclaim", actual: exception.ParameterName);
+        Assert.Empty(upstream.Requests);
     }
 }

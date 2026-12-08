@@ -23,7 +23,7 @@ namespace Credfeto.Workflow.GitHub.Editing;
 // the item and wording its result is the same for both
 internal static class ItemEdit
 {
-    public const string NOTHING_TO_EDIT_MESSAGE = "give at least one of title, body, priority or assignSelf";
+    public const string NOTHING_TO_EDIT_MESSAGE = "give at least one of title, body, priority, assignSelf or unclaim";
 
     private const string TITLE_SUBJECT = "title";
 
@@ -34,6 +34,8 @@ internal static class ItemEdit
     private const string ASSIGNED_TO_ANOTHER_USER_RULE = "already assigned to another user";
 
     private const string ASSIGN_SELF_SUBJECT = "assignSelf";
+
+    public const string ASSIGN_SELF_AND_UNCLAIM_MESSAGE = "give only one of assignSelf and unclaim";
 
     // Whitespace and invisible characters alone would show as an empty body on GitHub
     public static string ValidBody(string body)
@@ -165,19 +167,33 @@ internal static class ItemEdit
         return request.Priority is null || labelNames is not null && labels.Count == names.Length;
     }
 
+    // An item the caller already claims with its label is as asked by assignSelf, and one it holds no claim label on
+    // is as asked by unclaim
     public static bool IsUnchanged(EditRequest request, EditState state, string? login, PriorityChange priority)
     {
         return (request.Title is null || StringComparer.Ordinal.Equals(x: request.Title, y: state.Title))
             && (request.Body is null || StringComparer.Ordinal.Equals(x: request.Body, y: state.Body))
-            && (login is null || IsAssigned(assignees: state.Assignees, login: login))
+            && (
+                !request.AssignSelf
+                || login is null
+                || IsAssigned(assignees: state.Assignees, login: login)
+                || ItemClaim.HoldsClaim(labels: state.Labels, login: login)
+            )
+            && (!request.Unclaim || login is null || !ItemClaim.HoldsClaim(labels: state.Labels, login: login))
             && priority.Labels is null;
     }
 
     // An assignee is how a worker claims an item, and the orchestrator stands off one assigned to someone else, so
-    // the signed-in account is never added beside another user unless it already holds the item
+    // the signed-in account is never added beside another user unless it already holds the item. Another login's
+    // claim label is a claim by another user just the same
     public static EditRefusal? CheckAssignee(EditState state, string? login)
     {
-        return login is not null && state.Assignees.Count > 0 && !IsAssigned(assignees: state.Assignees, login: login)
+        return
+            login is not null
+            && (
+                state.Assignees.Count > 0 && !IsAssigned(assignees: state.Assignees, login: login)
+                || ItemClaim.IsClaimedByAnother(labels: state.Labels, login: login)
+            )
             ? new EditRefusal(Subject: ASSIGN_SELF_SUBJECT, Rule: ASSIGNED_TO_ANOTHER_USER_RULE, LineNumber: null)
             : null;
     }

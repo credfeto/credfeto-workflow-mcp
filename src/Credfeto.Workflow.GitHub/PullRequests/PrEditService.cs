@@ -23,14 +23,22 @@ public sealed partial class PrEditService : IPrEditService
 
     private const int REGEX_TIMEOUT_MILLISECONDS = 1000;
 
+    private readonly ClaimServices _claims;
+
     private readonly ILeakChecker _leakChecker;
 
     private readonly IGitHubRestClient _restClient;
 
-    public PrEditService(IGitHubRestClient restClient, ILeakChecker leakChecker)
+    public PrEditService(
+        IGitHubRestClient restClient,
+        ILeakChecker leakChecker,
+        IClaimLabelWriter claimLabelWriter,
+        IRepositoryVisibilityLookup visibilityLookup
+    )
     {
         this._restClient = restClient;
         this._leakChecker = leakChecker;
+        this._claims = new(Writer: claimLabelWriter, Visibility: visibilityLookup);
     }
 
     public ValueTask<PrEditResult> EditAsync(
@@ -40,6 +48,7 @@ public sealed partial class PrEditService : IPrEditService
         string? body,
         string? priority,
         bool assignSelf,
+        bool unclaim,
         CancellationToken cancellationToken
     )
     {
@@ -52,9 +61,14 @@ public sealed partial class PrEditService : IPrEditService
             throw ParameterValidationException.For(parameterName: "pr", rule: "must be above 0");
         }
 
-        if (title is null && body is null && priority is null && !assignSelf)
+        if (title is null && body is null && priority is null && !assignSelf && !unclaim)
         {
             throw ItemEdit.Usage(parameterName: nameof(title), message: NOTHING_TO_EDIT_MESSAGE);
+        }
+
+        if (assignSelf && unclaim)
+        {
+            throw ItemEdit.Usage(parameterName: nameof(unclaim), message: ItemEdit.ASSIGN_SELF_AND_UNCLAIM_MESSAGE);
         }
 
         EditRequest request = new(
@@ -63,7 +77,8 @@ public sealed partial class PrEditService : IPrEditService
             Title: title is null ? null : ValidTitle(title),
             Body: body is null ? null : ItemEdit.ValidBody(body),
             Priority: PriorityEdit.ValidPriority(priority),
-            AssignSelf: assignSelf
+            AssignSelf: assignSelf,
+            Unclaim: unclaim
         );
 
         return this.EditValidAsync(request: request, cancellationToken: cancellationToken);
@@ -99,7 +114,7 @@ public sealed partial class PrEditService : IPrEditService
 
         string? login = null;
 
-        if (request.AssignSelf)
+        if (request.NeedsLogin)
         {
             login = await ItemEdit.ReadLoginAsync(restClient: this._restClient, cancellationToken: cancellationToken);
 
@@ -131,7 +146,7 @@ public sealed partial class PrEditService : IPrEditService
         CancellationToken cancellationToken
     )
     {
-        if (ItemEdit.CheckAssignee(state: state, login: login) is { } assigneeRefusal)
+        if (ItemEdit.CheckAssignee(state: state, login: request.AssignSelf ? login : null) is { } assigneeRefusal)
         {
             return Refused(assigneeRefusal);
         }
@@ -183,41 +198,62 @@ public sealed partial class PrEditService : IPrEditService
         CancellationToken cancellationToken
     )
     {
-        EditWrite written = await ItemEdit.WriteAsync(
+        EditWrite written = await ClaimingEdit.WriteAsync(
+            claims: this._claims,
             restClient: this._restClient,
             request: request,
+            state: state,
             login: login,
-            assignees: login is null ? null : ItemEdit.WithAssignee(assignees: state.Assignees, login: login),
-            labels: priority.Labels,
-            responseTypeInfo: GitHubJsonContext.Default.PullRequestEditResponse,
-            responseNumber: static response => response.Number,
-            responseAssignees: static response => response.Assignees?.Select(static assignee => assignee?.Login),
-            responseLabels: static response => response.Labels?.Select(static label => label?.Name),
+            priority: priority,
+            answer: new EditAnswer<PullRequestEditResponse>(
+                TypeInfo: GitHubJsonContext.Default.PullRequestEditResponse,
+                Number: static response => response.Number,
+                Assignees: static response => response.Assignees?.Select(static assignee => assignee?.Login),
+                Labels: static response => response.Labels?.Select(static label => label?.Name)
+            ),
             cancellationToken: cancellationToken
         );
 
         return written.Outcome switch
         {
+            EditWriteOutcome.Rejected => NotEdited(request: request, reason: written.Reason),
+            EditWriteOutcome.MayHaveBeenEdited => MayHaveBeenEdited(request: request, reason: written.Reason),
+            _ => Written(request: request, written: written) with
+            {
+                Url = state.Url,
+                OldPriority = priority.OldPriority,
+                NewPriority = priority.NewPriority,
+            },
+        };
+    }
+
+    // The reason of a claim outcome is the whole message after the reference; a claim label that could not be added
+    // leaves the caller as unassigned as GitHub did, and one that could not be removed leaves the item not edited
+    private static PrEditResult Written(EditRequest request, EditWrite written)
+    {
+        return written.Outcome switch
+        {
             EditWriteOutcome.Edited => Result(
                 outcome: PrEditOutcome.Edited,
                 message: $"{request.Reference} was edited"
-            ) with
-            {
-                Url = state.Url,
-                OldPriority = priority.OldPriority,
-                NewPriority = priority.NewPriority,
-            },
-            EditWriteOutcome.Rejected => NotEdited(request: request, reason: written.Reason),
+            ),
             EditWriteOutcome.NotAssigned => Result(
                 outcome: PrEditOutcome.NotAssigned,
                 message: $"{request.Reference} was edited but {written.Reason}"
-            ) with
-            {
-                Url = state.Url,
-                OldPriority = priority.OldPriority,
-                NewPriority = priority.NewPriority,
-            },
-            _ => MayHaveBeenEdited(request: request, reason: written.Reason),
+            ),
+            EditWriteOutcome.Claimed => Result(
+                outcome: PrEditOutcome.Claimed,
+                message: $"{request.Reference} {written.Reason}"
+            ),
+            EditWriteOutcome.Unclaimed => Result(
+                outcome: PrEditOutcome.Unclaimed,
+                message: $"{request.Reference} {written.Reason}"
+            ),
+            EditWriteOutcome.ClaimFailed => Result(
+                outcome: PrEditOutcome.NotAssigned,
+                message: $"{request.Reference} {written.Reason}"
+            ),
+            _ => Result(outcome: PrEditOutcome.NotEdited, message: $"{request.Reference} {written.Reason}"),
         };
     }
 

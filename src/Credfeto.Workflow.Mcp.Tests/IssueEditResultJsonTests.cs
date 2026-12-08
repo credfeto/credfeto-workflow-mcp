@@ -117,6 +117,28 @@ public sealed class IssueEditResultJsonTests : TestBase
         );
     }
 
+    [Theory]
+    [InlineData(IssueEditOutcome.Claimed, "Claimed")]
+    [InlineData(IssueEditOutcome.Unclaimed, "Unclaimed")]
+    public static void AClaimOutcomeHoldsItsUrl(IssueEditOutcome outcome, string name)
+    {
+        AssertRoundTrips(
+            result: new(
+                Outcome: outcome,
+                Message: "claimed",
+                Url: new Uri("https://github.com/credfeto/credfeto-workflow-mcp/issues/47"),
+                Rule: null,
+                LineNumber: null,
+                OldPriority: null,
+                NewPriority: null,
+                Note: null
+            ),
+            json: "{\"outcome\":\""
+                + name
+                + "\",\"message\":\"claimed\",\"url\":\"https://github.com/credfeto/credfeto-workflow-mcp/issues/47\"}"
+        );
+    }
+
     private static void AssertRoundTrips(IssueEditResult result, string json)
     {
         string actual = JsonSerializer.Serialize(value: result, jsonTypeInfo: AppJsonContext.Default.IssueEditResult);

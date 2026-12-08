@@ -772,12 +772,12 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void PrEditTakesRepoPrAndOptionalTitleBodyPriorityAndAssignSelf()
+    public void PrEditTakesRepoPrAndOptionalTitleBodyPriorityAssignSelfAndUnclaim()
     {
         JsonElement schema = this.GetTool("pr_edit").ProtocolTool.InputSchema;
 
         Assert.Equal(
-            expected: ["assignSelf", "body", "pr", "priority", "repo", "title"],
+            expected: ["assignSelf", "body", "pr", "priority", "repo", "title", "unclaim"],
             actual: PropertyNames(schema)
         );
         Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
@@ -822,12 +822,12 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void IssueEditTakesRepoIssueAndOptionalTitleBodyPriorityAndAssignSelf()
+    public void IssueEditTakesRepoIssueAndOptionalTitleBodyPriorityAssignSelfAndUnclaim()
     {
         JsonElement schema = this.GetTool("issue_edit").ProtocolTool.InputSchema;
 
         Assert.Equal(
-            expected: ["assignSelf", "body", "issue", "priority", "repo", "title"],
+            expected: ["assignSelf", "body", "issue", "priority", "repo", "title", "unclaim"],
             actual: PropertyNames(schema)
         );
         Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));

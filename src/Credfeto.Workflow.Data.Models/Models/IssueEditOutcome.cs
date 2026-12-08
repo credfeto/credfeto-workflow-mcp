@@ -10,4 +10,6 @@ public enum IssueEditOutcome
     Refused,
     NotFound,
     Failed,
+    Claimed,
+    Unclaimed,
 }
