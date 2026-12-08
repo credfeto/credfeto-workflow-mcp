@@ -55,6 +55,7 @@ public sealed class ToolModeEndpointTests : TestBase
         "issue_create",
         "issue_edit",
         "issue_list",
+        "issue_plan_approval",
         "issue_plan_status",
         "issue_post_plan",
         "issue_search",

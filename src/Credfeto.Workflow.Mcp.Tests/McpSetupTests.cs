@@ -78,7 +78,8 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IRunLogService>()
             .AddMockedService<IRunRerunService>()
             .AddMockedService<IWorkflowRunService>()
-            .AddMockedService<IIssuePlanStatusReader>();
+            .AddMockedService<IIssuePlanStatusReader>()
+            .AddMockedService<IIssuePlanApprovalReader>();
     }
 
     private static IServiceCollection AddMockedPullRequestServices(IServiceCollection services)

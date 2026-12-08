@@ -613,6 +613,39 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    [McpServerTool(Name = "issue_plan_approval", Title = "Issue plan approval", ReadOnly = true)]
+    [InModes(ToolModes.All | ToolModes.Issues)]
+    [Description(
+        "Reads whether the latest implementation plan on an issue has been approved: approved needs a later comment from a repository collaborator or the owner, other than the plan author, this server's account, the PR creator or a configured ignored login, whose prose (not quoted, not code) says approved or LGTM with no question or negation on the line; returns the outcome, when the plan was posted, and who approved it and when"
+    )]
+    public static async Task<IssuePlanApproval> IssuePlanApprovalAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The issue number")] int issue,
+        IIssuePlanApprovalReader reader,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await reader.ReadAsync(repository: repo, issue: issue, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception)
+            when (exception
+                    is IssueNotFoundException
+                        or IssueViewFailedException
+                        or ParameterValidationException
+                        or RepositoryNotFoundException
+                        or RepoCollaboratorsFailedException
+                        or NotAuthenticatedException
+                        or AuthStatusFailedException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "issue_plan_status", Title = "Issue plan status", ReadOnly = true)]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
