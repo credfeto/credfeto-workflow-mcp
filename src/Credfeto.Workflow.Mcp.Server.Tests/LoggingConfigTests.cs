@@ -100,6 +100,28 @@ public sealed class LoggingConfigTests : TestBase
     }
 
     [Fact]
+    public static void ErrorEnablesErrorButNotWarning()
+    {
+        using Logger logger = LoggingConfig
+            .CreateConfiguration(Settings(("Logging:LogLevel:Default", "Error")))
+            .CreateLogger();
+
+        Assert.True(condition: logger.IsEnabled(LogEventLevel.Error), userMessage: "Error should be enabled");
+        Assert.False(condition: logger.IsEnabled(LogEventLevel.Warning), userMessage: "Warning should not be enabled");
+    }
+
+    [Fact]
+    public static void CriticalEnablesFatalButNotError()
+    {
+        using Logger logger = LoggingConfig
+            .CreateConfiguration(Settings(("Logging:LogLevel:Default", "Critical")))
+            .CreateLogger();
+
+        Assert.True(condition: logger.IsEnabled(LogEventLevel.Fatal), userMessage: "Fatal should be enabled");
+        Assert.False(condition: logger.IsEnabled(LogEventLevel.Error), userMessage: "Error should not be enabled");
+    }
+
+    [Fact]
     public static void NoneTurnsLoggingOff()
     {
         using Logger logger = LoggingConfig
