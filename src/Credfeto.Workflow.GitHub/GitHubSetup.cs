@@ -32,6 +32,7 @@ using Credfeto.Workflow.GitHub.Search;
 using Credfeto.Workflow.GitHub.Status;
 using Credfeto.Workflow.GitHub.Tags;
 using Credfeto.Workflow.GitHub.Workflows;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
@@ -94,8 +95,7 @@ public static class GitHubSetup
 
     public static IServiceCollection AddGitHub(this IServiceCollection services)
     {
-        _ = services.AddOptions<GitHubOptions>().BindConfiguration(GitHubOptions.SectionName).ValidateOnStart();
-        _ = services.AddOptions<WorkflowOptions>().BindConfiguration(WorkflowOptions.SectionName).ValidateOnStart();
+        AddOptions(services);
 
         services.TryAddSingleton(TimeProvider.System);
 
@@ -123,6 +123,7 @@ public static class GitHubSetup
             .AddLabelReadServices()
             .AddSingleton<IIssueService, IssueService>()
             .AddSingleton<IIssuePlanStatusReader, IssuePlanStatusReader>()
+            .AddSingleton<IIssuePlanApprovalReader, IssuePlanApprovalReader>()
             .AddSingleton<IIssueCreateService, IssueCreateService>()
             .AddSingleton<IIssuePostPlanService, IssuePostPlanService>()
             .AddSingleton<IIssueEditService, IssueEditService>()
@@ -152,6 +153,22 @@ public static class GitHubSetup
             .AddHttpMessageHandler<CallerTokenForwardingHandler>()
             .AddResilienceHandler(pipelineName: RESILIENCE_PIPELINE_NAME, configure: ConfigureResilience)
             .Services;
+    }
+
+    private static void AddOptions(IServiceCollection services)
+    {
+        _ = services
+            .AddOptions<GitHubOptions>()
+            .BindConfiguration(GitHubOptions.SectionName)
+            .Configure<IConfiguration>(ConfigurePrCreatorLogin)
+            .ValidateOnStart();
+        _ = services.AddOptions<WorkflowOptions>().BindConfiguration(WorkflowOptions.SectionName).ValidateOnStart();
+    }
+
+    // Read from a top-level key, as the PR_CREATOR_LOGIN environment variable provides it, rather than the GitHub section
+    private static void ConfigurePrCreatorLogin(GitHubOptions options, IConfiguration configuration)
+    {
+        options.Approval.PrCreatorLogin = configuration[GitHubApprovalOptions.PrCreatorLoginKey];
     }
 
     private static IServiceCollection AddCommentAndLabelWriteServices(this IServiceCollection services)

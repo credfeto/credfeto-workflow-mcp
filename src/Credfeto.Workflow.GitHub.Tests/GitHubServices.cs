@@ -22,37 +22,24 @@ internal static class GitHubServices
         string? upstreamBasePath = null,
         string? boardToken = null,
         IReadOnlyList<string>? boardWriters = null,
-        IReadOnlyList<string>? claimAllowed = null
+        IReadOnlyList<string>? claimAllowed = null,
+        IReadOnlyList<string>? approvalIgnoredLogins = null,
+        string? prCreatorLogin = null
     )
     {
         List<KeyValuePair<string, string?>> settings = [new(key: "GitHub:ApiBaseUrl", value: apiBaseUrl)];
 
-        if (apiVersion is not null)
-        {
-            settings.Add(new(key: "GitHub:ApiVersion", value: apiVersion));
-        }
-
-        if (upstreamBasePath is not null)
-        {
-            settings.Add(new(key: "GitHub:UpstreamBasePath", value: upstreamBasePath));
-        }
-
-        if (boardToken is not null)
-        {
-            settings.Add(new(key: "GitHub:Board:Token", value: boardToken));
-        }
+        AddValue(settings: settings, key: "GitHub:ApiVersion", value: apiVersion);
+        AddValue(settings: settings, key: "GitHub:UpstreamBasePath", value: upstreamBasePath);
+        AddValue(settings: settings, key: "GitHub:Board:Token", value: boardToken);
 
         // A list binds from indexed keys, as environment variables such as GitHub__Board__Writers__0 provide it
-        IReadOnlyList<string> writers = boardWriters ?? [];
-
-        for (int index = 0; index < writers.Count; ++index)
-        {
-            settings.Add(
-                new(key: "GitHub:Board:Writers:" + index.ToString(CultureInfo.InvariantCulture), value: writers[index])
-            );
-        }
-
+        AddList(settings: settings, key: "GitHub:Board:Writers", values: boardWriters ?? []);
         AddList(settings: settings, key: "GitHub:Claim:Allowed", values: claimAllowed ?? []);
+        AddList(settings: settings, key: "GitHub:Approval:IgnoredLogins", values: approvalIgnoredLogins ?? []);
+
+        // The PR creator login is a top-level key, as the PR_CREATOR_LOGIN environment variable provides it
+        AddValue(settings: settings, key: "PR_CREATOR_LOGIN", value: prCreatorLogin);
 
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 
@@ -81,6 +68,14 @@ internal static class GitHubServices
         }
 
         return services.BuildServiceProvider();
+    }
+
+    private static void AddValue(List<KeyValuePair<string, string?>> settings, string key, string? value)
+    {
+        if (value is not null)
+        {
+            settings.Add(new(key: key, value: value));
+        }
     }
 
     private static void AddList(List<KeyValuePair<string, string?>> settings, string key, IReadOnlyList<string> values)
