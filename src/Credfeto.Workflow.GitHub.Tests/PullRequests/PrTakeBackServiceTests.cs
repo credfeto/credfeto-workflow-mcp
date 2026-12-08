@@ -299,8 +299,8 @@ public sealed class PrTakeBackServiceTests : GitHubClientTestBase
             actual: result.Message
         );
         Assert.Equal(expected: new Uri(COMMENT_URL), actual: result.CommentUrl);
-        Assert.True(result.AutoMergeWasOn);
-        Assert.False(result.AlreadyDraft);
+        Assert.True(condition: result.AutoMergeWasOn, userMessage: "Auto-merge should have been on");
+        Assert.False(condition: result.AlreadyDraft, userMessage: "The pull request should not have been a draft");
         Assert.Equal(expected: [STEP_AUTO_MERGE, STEP_DRAFT, STEP_BOARD, STEP_COMMENT], actual: result.StepsDone);
         Assert.Null(result.Rule);
         Assert.Null(result.LineNumber);
@@ -332,8 +332,8 @@ public sealed class PrTakeBackServiceTests : GitHubClientTestBase
         PrTakeBackResult result = await this.TakeBackAsync(upstream);
 
         Assert.Equal(expected: PrTakeBackOutcome.TakenBack, actual: result.Outcome);
-        Assert.False(result.AutoMergeWasOn);
-        Assert.True(result.AlreadyDraft);
+        Assert.False(condition: result.AutoMergeWasOn, userMessage: "Auto-merge should have been off");
+        Assert.True(condition: result.AlreadyDraft, userMessage: "The pull request should have been a draft");
         Assert.Equal(expected: [STEP_AUTO_MERGE, STEP_DRAFT, STEP_BOARD, STEP_COMMENT], actual: result.StepsDone);
         Assert.Equal(expected: 0, actual: Count(upstream: upstream, method: HttpMethod.Post, uri: GraphQlUri));
         Assert.Equal(expected: 1, actual: Count(upstream: upstream, method: HttpMethod.Post, uri: CommentsUri));
@@ -352,8 +352,8 @@ public sealed class PrTakeBackServiceTests : GitHubClientTestBase
         PrTakeBackResult result = await this.TakeBackAsync(upstream);
 
         Assert.Equal(expected: PrTakeBackOutcome.TakenBack, actual: result.Outcome);
-        Assert.True(result.AutoMergeWasOn);
-        Assert.True(result.AlreadyDraft);
+        Assert.True(condition: result.AutoMergeWasOn, userMessage: "Auto-merge should have been on");
+        Assert.True(condition: result.AlreadyDraft, userMessage: "The pull request should have been a draft");
         Assert.Equal(expected: 1, actual: Count(upstream: upstream, method: HttpMethod.Post, uri: GraphQlUri));
         AssertHas(expected: "disablePullRequestAutoMerge", actual: upstream.Requests[1].Body);
     }
@@ -370,8 +370,8 @@ public sealed class PrTakeBackServiceTests : GitHubClientTestBase
         PrTakeBackResult result = await this.TakeBackAsync(upstream);
 
         Assert.Equal(expected: PrTakeBackOutcome.TakenBack, actual: result.Outcome);
-        Assert.False(result.AutoMergeWasOn);
-        Assert.False(result.AlreadyDraft);
+        Assert.False(condition: result.AutoMergeWasOn, userMessage: "Auto-merge should have been off");
+        Assert.False(condition: result.AlreadyDraft, userMessage: "The pull request should not have been a draft");
         Assert.Equal(expected: 1, actual: Count(upstream: upstream, method: HttpMethod.Post, uri: GraphQlUri));
         AssertHas(expected: "convertPullRequestToDraft", actual: upstream.Requests[1].Body);
     }
