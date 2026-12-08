@@ -402,6 +402,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void IssuePlanApprovalReaderShouldBeRegistered()
+    {
+        this.RequireService<IIssuePlanApprovalReader>();
+    }
+
+    [Fact]
+    public void IssuePlanApprovalReaderShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IIssuePlanApprovalReader, IssuePlanApprovalReader>();
+    }
+
+    [Fact]
     public void IssueCreateServiceShouldBeRegistered()
     {
         this.RequireService<IIssueCreateService>();

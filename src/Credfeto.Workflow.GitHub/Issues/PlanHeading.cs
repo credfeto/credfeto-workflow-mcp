@@ -12,4 +12,10 @@ internal static class PlanHeading
     {
         return body.Split('\n').Any(line => StringComparer.Ordinal.Equals(x: line.TrimEnd('\r'), y: TEXT));
     }
+
+    // The approval read takes a plan from anywhere the heading text appears, in any case, as the issue's plan asks
+    public static bool IsMentioned(string body)
+    {
+        return body.Contains(value: TEXT, comparisonType: StringComparison.OrdinalIgnoreCase);
+    }
 }

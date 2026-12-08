@@ -186,6 +186,86 @@ public sealed class GitHubOptionsBindingTests : TestBase
     }
 
     [Fact]
+    public async Task ApprovalIgnoredLoginsAreEmptyWhenNotConfiguredAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build();
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Empty(options.Approval.IgnoredLogins);
+    }
+
+    [Fact]
+    public async Task ApprovalIgnoredLoginsAreBoundFromGitHubApprovalSectionAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(
+            approvalIgnoredLogins: ["ci-bot", "release-bot"]
+        );
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Equal(
+            expected: ["ci-bot", "release-bot"],
+            actual: options.Approval.IgnoredLogins,
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task InvalidApprovalIgnoredLoginsFailValidationAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(approvalIgnoredLogins: ["ci-bot", "CI-Bot"]);
+
+        IOptions<GitHubOptions> options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>();
+
+        Assert.Throws<OptionsValidationException>(() => options.Value);
+    }
+
+    [Fact]
+    public async Task PrCreatorLoginDefaultsWhenNotConfiguredAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build();
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Null(options.Approval.PrCreatorLogin);
+        Assert.Equal(expected: "prpixie", actual: options.Approval.EffectivePrCreatorLogin);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public static async Task BlankPrCreatorLoginFallsBackToDefaultAsync(string prCreatorLogin)
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(prCreatorLogin: prCreatorLogin);
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Equal(expected: "prpixie", actual: options.Approval.EffectivePrCreatorLogin);
+    }
+
+    [Fact]
+    public async Task PrCreatorLoginIsBoundFromTopLevelKeyAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(prCreatorLogin: " pr-opener ");
+
+        GitHubOptions options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>().Value;
+
+        Assert.Equal(expected: " pr-opener ", actual: options.Approval.PrCreatorLogin);
+        Assert.Equal(expected: "pr-opener", actual: options.Approval.EffectivePrCreatorLogin);
+    }
+
+    [Fact]
+    public async Task InvalidPrCreatorLoginFailsValidationAsync()
+    {
+        await using ServiceProvider serviceProvider = GitHubServices.Build(prCreatorLogin: "bad login");
+
+        IOptions<GitHubOptions> options = serviceProvider.GetRequiredService<IOptions<GitHubOptions>>();
+
+        Assert.Throws<OptionsValidationException>(() => options.Value);
+    }
+
+    [Fact]
     public async Task InvalidUpstreamBasePathFailsValidationAsync()
     {
         await using ServiceProvider serviceProvider = GitHubServices.Build(upstreamBasePath: "api/v3");
