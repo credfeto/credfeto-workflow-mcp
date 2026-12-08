@@ -23,14 +23,22 @@ public sealed partial class PrEditService : IPrEditService
 
     private const int REGEX_TIMEOUT_MILLISECONDS = 1000;
 
+    private readonly AssignOverrideServices _assignOverride;
+
     private readonly ILeakChecker _leakChecker;
 
     private readonly IGitHubRestClient _restClient;
 
-    public PrEditService(IGitHubRestClient restClient, ILeakChecker leakChecker)
+    public PrEditService(
+        IGitHubRestClient restClient,
+        ILeakChecker leakChecker,
+        IAssigneeFallbackWriter assigneeFallbackWriter,
+        IRepositoryVisibilityLookup visibilityLookup
+    )
     {
         this._restClient = restClient;
         this._leakChecker = leakChecker;
+        this._assignOverride = new(Writer: assigneeFallbackWriter, Visibility: visibilityLookup);
     }
 
     public ValueTask<PrEditResult> EditAsync(
@@ -196,11 +204,20 @@ public sealed partial class PrEditService : IPrEditService
             cancellationToken: cancellationToken
         );
 
+        written = await AssignOverride.ApplyAsync(
+            services: this._assignOverride,
+            request: request,
+            login: login,
+            assigneeOnly: ItemEdit.IsAssigneeOnly(request: request, priority: priority),
+            written: written,
+            cancellationToken: cancellationToken
+        );
+
         return written.Outcome switch
         {
             EditWriteOutcome.Edited => Result(
                 outcome: PrEditOutcome.Edited,
-                message: $"{request.Reference} was edited"
+                message: ItemEdit.EditedMessage(request: request, written: written)
             ) with
             {
                 Url = state.Url,

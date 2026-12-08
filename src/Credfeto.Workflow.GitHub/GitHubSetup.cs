@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading.Tasks;
 using Credfeto.Workflow.GitHub.Advisories;
+using Credfeto.Workflow.GitHub.Assignees;
 using Credfeto.Workflow.GitHub.Auth;
 using Credfeto.Workflow.GitHub.Authorization;
 using Credfeto.Workflow.GitHub.Blocks;
@@ -49,7 +50,8 @@ public static class GitHubSetup
     public const string LogStorageHttpClientName = "GitHubLogStorage";
 
     // Carries the server's board token rather than the caller's, and is only used to add a new item as Not Started,
-    // to create the Workflow board when the repository has none and to set the labels GitHub dropped from an issue
+    // to create the Workflow board when the repository has none, to set the labels GitHub dropped from an issue and to
+    // assign an allowlisted caller whose own assignment GitHub refused
     public const string BoardHttpClientName = "GitHubBoard";
 
     private const string USER_AGENT = "credfeto-workflow-mcp";
@@ -255,12 +257,11 @@ public static class GitHubSetup
                 logger: serviceProvider.GetRequiredService<ILogger<BoardFallbackWriter>>()
             ))
             .AddSingleton<ILabelFallbackWriter>(static serviceProvider => new LabelFallbackWriter(
-                restClient: new GitHubRestClient(
-                    httpClientFactory: serviceProvider.GetRequiredService<IHttpClientFactory>(),
-                    options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>(),
-                    httpClientName: BoardHttpClientName,
-                    logger: serviceProvider.GetRequiredService<ILogger<GitHubRestClient>>()
-                ),
+                restClient: BoardRestClient(serviceProvider),
+                options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>()
+            ))
+            .AddSingleton<IAssigneeFallbackWriter>(static serviceProvider => new AssigneeFallbackWriter(
+                restClient: BoardRestClient(serviceProvider),
                 options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>()
             ))
             .AddTransient<BoardTokenHandler>()
@@ -270,6 +271,16 @@ public static class GitHubSetup
             .AddHttpMessageHandler<BoardTokenHandler>()
             .AddResilienceHandler(pipelineName: RESILIENCE_PIPELINE_NAME, configure: ConfigureResilience)
             .Services;
+    }
+
+    private static GitHubRestClient BoardRestClient(IServiceProvider serviceProvider)
+    {
+        return new(
+            httpClientFactory: serviceProvider.GetRequiredService<IHttpClientFactory>(),
+            options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>(),
+            httpClientName: BoardHttpClientName,
+            logger: serviceProvider.GetRequiredService<ILogger<GitHubRestClient>>()
+        );
     }
 
     // Every request carries its own caller's token, so there is deliberately no circuit breaker or concurrency

@@ -22,6 +22,8 @@ public sealed class IssueEditService : IIssueEditService
 {
     public const string NOTHING_TO_EDIT_MESSAGE = ItemEdit.NOTHING_TO_EDIT_MESSAGE;
 
+    private readonly AssignOverrideServices _assignOverride;
+
     private readonly ILabelFallbackWriter _labelFallbackWriter;
 
     private readonly ILeakChecker _leakChecker;
@@ -31,12 +33,15 @@ public sealed class IssueEditService : IIssueEditService
     public IssueEditService(
         IGitHubRestClient restClient,
         ILeakChecker leakChecker,
-        ILabelFallbackWriter labelFallbackWriter
+        ILabelFallbackWriter labelFallbackWriter,
+        IAssigneeFallbackWriter assigneeFallbackWriter,
+        IRepositoryVisibilityLookup visibilityLookup
     )
     {
         this._restClient = restClient;
         this._leakChecker = leakChecker;
         this._labelFallbackWriter = labelFallbackWriter;
+        this._assignOverride = new(Writer: assigneeFallbackWriter, Visibility: visibilityLookup);
     }
 
     public ValueTask<IssueEditResult> EditAsync(
@@ -202,11 +207,20 @@ public sealed class IssueEditService : IIssueEditService
             cancellationToken: cancellationToken
         );
 
+        written = await AssignOverride.ApplyAsync(
+            services: this._assignOverride,
+            request: request,
+            login: login,
+            assigneeOnly: ItemEdit.IsAssigneeOnly(request: request, priority: priority),
+            written: written,
+            cancellationToken: cancellationToken
+        );
+
         return written.Outcome switch
         {
             EditWriteOutcome.Edited => Result(
                 outcome: IssueEditOutcome.Edited,
-                message: $"{request.Reference} was edited"
+                message: ItemEdit.EditedMessage(request: request, written: written)
             ) with
             {
                 Url = state.Url,

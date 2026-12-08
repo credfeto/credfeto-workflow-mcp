@@ -236,6 +236,33 @@ public sealed class GitHubOptionsValidatorTests : TestBase
         );
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("steward-warden")]
+    [InlineData("steward-warden,octocat")]
+    public void ValidClaimAllowedSucceed(string allowed)
+    {
+        ValidateOptionsResult result = this.ValidateClaimAllowed(allowed);
+
+        Assert.True(condition: result.Succeeded, userMessage: result.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData(",")]
+    [InlineData("steward-warden, ")]
+    [InlineData("steward-warden,Steward-Warden")]
+    [InlineData("steward warden")]
+    [InlineData("credfeto/x")]
+    public void InvalidClaimAllowedFail(string allowed)
+    {
+        ValidateOptionsResult result = this.ValidateClaimAllowed(allowed);
+
+        Assert.Equal(
+            expected: "GitHub:Claim:Allowed must only list GitHub logins, each listed once, with no blank entries.",
+            actual: result.FailureMessage
+        );
+    }
+
     [Fact]
     public void InvalidApiBaseUrlIsReportedBeforeUpstreamBasePath()
     {
@@ -280,6 +307,19 @@ public sealed class GitHubOptionsValidatorTests : TestBase
             {
                 ApiBaseUrl = new Uri("https://api.github.com/"),
                 Board = new GitHubBoardOptions { Writers = writers.Length == 0 ? [] : writers.Split(',') },
+            }
+        );
+    }
+
+    // An empty string is nobody; otherwise the logins are separated by commas, so blank entries can be listed
+    private ValidateOptionsResult ValidateClaimAllowed(string allowed)
+    {
+        return this._validator.Validate(
+            name: null,
+            options: new GitHubOptions
+            {
+                ApiBaseUrl = new Uri("https://api.github.com/"),
+                Claim = new GitHubClaimOptions { Allowed = allowed.Length == 0 ? [] : allowed.Split(',') },
             }
         );
     }

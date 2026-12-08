@@ -21,7 +21,8 @@ internal static class GitHubServices
         string? apiVersion = null,
         string? upstreamBasePath = null,
         string? boardToken = null,
-        IReadOnlyList<string>? boardWriters = null
+        IReadOnlyList<string>? boardWriters = null,
+        IReadOnlyList<string>? claimAllowed = null
     )
     {
         List<KeyValuePair<string, string?>> settings = [new(key: "GitHub:ApiBaseUrl", value: apiBaseUrl)];
@@ -51,6 +52,8 @@ internal static class GitHubServices
             );
         }
 
+        AddList(settings: settings, key: "GitHub:Claim:Allowed", values: claimAllowed ?? []);
+
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 
         IServiceCollection services = new ServiceCollection().AddSingleton(configuration).AddLogging().AddGitHub();
@@ -78,5 +81,13 @@ internal static class GitHubServices
         }
 
         return services.BuildServiceProvider();
+    }
+
+    private static void AddList(List<KeyValuePair<string, string?>> settings, string key, IReadOnlyList<string> values)
+    {
+        for (int index = 0; index < values.Count; ++index)
+        {
+            settings.Add(new(key: key + ":" + index.ToString(CultureInfo.InvariantCulture), value: values[index]));
+        }
     }
 }
