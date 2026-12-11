@@ -22,6 +22,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Changed
 - Build - target linux-x64 only so restore no longer pulls linux-arm64 runtime packs
 - SDK - Updated DotNet SDK to 11.0.101
+- Dockerfile - use the .NET 11 release runtime-deps image instead of the RC image
 ### Deprecated
 ### Removed
 ### Deployment Changes
