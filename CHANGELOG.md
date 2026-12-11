@@ -33,6 +33,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - pr_status returns autoMergeEnabledAt - #212
 - release_list returns each release url - #212
 - repo_list gains a text filter - #212
+- workflow_status_set refuses Approved in any case: only a human moves an item there - #210
 ### Deprecated
 ### Removed
 - Removed MCP tools ping, issue_comments, commit_check_runs and branch_required_checks - #212
