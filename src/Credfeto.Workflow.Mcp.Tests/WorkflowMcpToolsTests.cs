@@ -3253,6 +3253,75 @@ public sealed class WorkflowMcpToolsTests : TestBase
         Assert.Same(expected: expected, actual: actual);
     }
 
+    [Theory]
+    [InlineData("Approved")]
+    [InlineData("approved")]
+    [InlineData("APPROVED")]
+    [InlineData("aPpRoVeD")]
+    public async Task WorkflowStatusSetRefusesTheHumanGateWithoutCallingTheServiceAsync(string status)
+    {
+        McpException exception = await Assert.ThrowsAsync<McpException>(() =>
+            WorkflowMcpTools.WorkflowStatusSetAsync(
+                repo: REPOSITORY,
+                status: status,
+                service: this._workflowStatusSetService,
+                pr: PULL_REQUEST,
+                cancellationToken: this.CancellationToken()
+            )
+        );
+
+        Assert.Equal(expected: "only a human can move an item to Approved, on the board", actual: exception.Message);
+        _ = await this
+            ._workflowStatusSetService.DidNotReceiveWithAnyArgs()
+            .SetAsync(
+                repository: default!,
+                pullRequest: default,
+                issue: default,
+                status: default!,
+                cancellationToken: this.CancellationToken()
+            );
+    }
+
+    [Theory]
+    [InlineData("Not Started")]
+    [InlineData("Planning")]
+    [InlineData("Development")]
+    [InlineData("AI Simplify")]
+    [InlineData("AI Review")]
+    [InlineData("AI Security Review")]
+    [InlineData("AI Coverage")]
+    [InlineData("Human Review")]
+    [InlineData("Complete")]
+    [InlineData("not started")]
+    public async Task WorkflowStatusSetPassesEveryOtherStateToTheServiceAsync(string status)
+    {
+        WorkflowStatusSetResponse expected = new(
+            ItemUrl: new(
+                uriString: "https://github.com/credfeto/credfeto-workflow-mcp/pull/41",
+                uriKind: UriKind.Absolute
+            ),
+            Status: status
+        );
+        this._workflowStatusSetService.SetAsync(
+                repository: REPOSITORY,
+                pullRequest: PULL_REQUEST,
+                issue: null,
+                status: status,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(expected);
+
+        WorkflowStatusSetResponse actual = await WorkflowMcpTools.WorkflowStatusSetAsync(
+            repo: REPOSITORY,
+            status: status,
+            service: this._workflowStatusSetService,
+            pr: PULL_REQUEST,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Same(expected: expected, actual: actual);
+    }
+
     [Fact]
     public Task WorkflowStatusSetInvalidParameterIsReportedToTheCallerAsync()
     {
