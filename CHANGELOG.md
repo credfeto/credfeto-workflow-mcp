@@ -45,6 +45,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - pr_create and fork_pr_create refuse when another open pull request already closes the same issue
 - run_view, run_log and run_rerun accept a check-run job id and resolve its workflow run - #245
 - run_view, run_log and run_rerun accept a job id and resolve it to the owning workflow run - #243
+- workflow_status_set refuses Approved in any case: only a human moves an item there - #210
 ### Deprecated
 ### Removed
 - Removed MCP tools ping, issue_comments, commit_check_runs and branch_required_checks - #212
