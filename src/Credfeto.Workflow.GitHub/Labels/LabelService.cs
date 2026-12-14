@@ -21,13 +21,16 @@ public sealed class LabelService : ILabelService
     private const string PRIORITY_RULE = "a priority label may only be changed by a human";
     private const string ON_HOLD_RULE = "On Hold may only be removed by a human";
     private const string BLOCKED_RULE = "Blocked may only be removed when it was last added by this agent";
+    private const string MISSING_RULE = "the repository has no such label; create it first with label_create";
     private const string ALREADY_EXISTS = "already_exists";
 
+    private readonly LabelListService _labelList;
     private readonly IGitHubRestClient _restClient;
 
     public LabelService(IGitHubRestClient restClient)
     {
         this._restClient = restClient;
+        this._labelList = new(restClient);
     }
 
     public ValueTask<LabelChangeResponse> AddAsync(
@@ -178,7 +181,7 @@ public sealed class LabelService : ILabelService
     )
     {
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
-        string validName = GitHubNames.StandardLabel(value: name, parameterName: nameof(name));
+        string validName = GitHubNames.RepositoryLabel(value: name, parameterName: nameof(name));
         string validDescription = GitHubNames.LabelDescription(value: description, parameterName: nameof(description));
         // Named as the tool parameter is, in GitHub's spelling
         string validColour = GitHubNames.LabelColour(value: colour, parameterName: "color");
@@ -211,8 +214,8 @@ public sealed class LabelService : ILabelService
         }
         catch (Exception exception) when (IsUpstreamFailure(exception))
         {
-            // The name is a standard label, so it is safe to name; the upstream detail stays in the inner exception
-            // for diagnostics
+            // The name is validated caller input, so it is safe to name; the upstream detail stays in the inner
+            // exception for diagnostics
             throw new LabelChangeFailedException(
                 message: $"could not create the label '{requested.Name}' in {requested.Repository}",
                 innerException: exception
@@ -312,12 +315,18 @@ public sealed class LabelService : ILabelService
         CancellationToken cancellationToken
     )
     {
+        IReadOnlyList<string> labels = await this.InRepositorySpellingAsync(
+            target: target,
+            validLabels: validLabels,
+            cancellationToken: cancellationToken
+        );
+
         try
         {
             IReadOnlyList<string> current = [];
 
             // One label per call adds to the existing set; a single call with every label could not replace them either, but stays easy to reason about
-            foreach (string label in validLabels)
+            foreach (string label in labels)
             {
                 IssueLabelResponse?[] response = await this._restClient.PostAsync(
                     relativeUri: IssueLabelsUri(target),
@@ -338,6 +347,69 @@ public sealed class LabelService : ILabelService
         }
     }
 
+    // A label that is not standard must already exist in the repository, and is written in the repository's own
+    // spelling; the repository's labels are only read when such a label is given, and every label is checked before
+    // any is added
+    private async ValueTask<IReadOnlyList<string>> InRepositorySpellingAsync(
+        LabelTarget target,
+        IReadOnlyList<string> validLabels,
+        CancellationToken cancellationToken
+    )
+    {
+        if (validLabels.All(IsStandard))
+        {
+            return validLabels;
+        }
+
+        IReadOnlyList<string> existing = await this.RepositoryLabelsAsync(
+            target: target,
+            cancellationToken: cancellationToken
+        );
+
+        return
+        [
+            .. validLabels.Select(label =>
+                IsStandard(label)
+                    ? label
+                    : Matching(labels: existing, label: label) ?? throw Refused(label: label, rule: MISSING_RULE)
+            ),
+        ];
+    }
+
+    private async ValueTask<IReadOnlyList<string>> RepositoryLabelsAsync(
+        LabelTarget target,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            LabelListResponse response = await this._labelList.ListAsync(
+                repository: target.Repository,
+                cancellationToken: cancellationToken
+            );
+
+            return response.Labels;
+        }
+        catch (Exception exception) when (exception is LabelListFailedException or RepositoryNotFoundException)
+        {
+            // Nothing has been changed yet; the upstream detail stays in the inner exception for diagnostics
+            throw new LabelChangeFailedException(
+                message: $"could not list the labels of {target.Repository}, so no label was changed",
+                innerException: exception
+            );
+        }
+    }
+
+    private static bool IsStandard(string label)
+    {
+        return StandardLabels.FindStandard(label) is not null;
+    }
+
+    private static string? Matching(IReadOnlyList<string> labels, string label)
+    {
+        return labels.FirstOrDefault(candidate => StringComparer.OrdinalIgnoreCase.Equals(x: candidate, y: label));
+    }
+
     private async ValueTask<LabelChangeResponse> RemoveLabelsAsync(
         LabelTarget target,
         IReadOnlyList<string> validLabels,
@@ -351,11 +423,16 @@ public sealed class LabelService : ILabelService
                 cancellationToken: cancellationToken
             );
 
+            // A label that is not standard is removed in the spelling the item carries it in
             IReadOnlyList<string> present =
             [
-                .. validLabels.Where(label =>
-                    current.Contains(value: label, comparer: StringComparer.OrdinalIgnoreCase)
-                ),
+                .. validLabels
+                    .Select(label =>
+                        IsStandard(label)
+                            ? FindPresent(current: current, label: label)
+                            : Matching(labels: current, label: label)
+                    )
+                    .OfType<string>(),
             ];
 
             if (present.Contains(value: StandardLabels.BLOCKED, comparer: StringComparer.OrdinalIgnoreCase))
@@ -380,6 +457,11 @@ public sealed class LabelService : ILabelService
         {
             throw Failure(target: target, exception: exception);
         }
+    }
+
+    private static string? FindPresent(IReadOnlyList<string> current, string label)
+    {
+        return current.Contains(value: label, comparer: StringComparer.OrdinalIgnoreCase) ? label : null;
     }
 
     private async ValueTask<IReadOnlyList<string>> CurrentLabelsAsync(
@@ -466,7 +548,7 @@ public sealed class LabelService : ILabelService
         IReadOnlyList<string> validLabels =
         [
             .. labels
-                .Select(label => GitHubNames.StandardLabel(value: label, parameterName: nameof(labels)))
+                .Select(label => GitHubNames.RepositoryLabel(value: label, parameterName: nameof(labels)))
                 .Distinct(StringComparer.OrdinalIgnoreCase),
         ];
 

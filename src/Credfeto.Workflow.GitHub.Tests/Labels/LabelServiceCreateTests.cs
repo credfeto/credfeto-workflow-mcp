@@ -346,7 +346,7 @@ public sealed class LabelServiceCreateTests : GitHubClientTestBase
     [InlineData(" ")]
     [InlineData("Bug,Enhancement")]
     [InlineData("Bug\n")]
-    [InlineData("Not A Standard Label")]
+    [InlineData(" Bug ")]
     public async Task InvalidNameIsRejectedAsync(string name)
     {
         using RecordingHttpMessageHandler upstream = new(Unexpected);

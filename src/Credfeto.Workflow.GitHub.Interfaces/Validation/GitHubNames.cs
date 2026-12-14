@@ -250,6 +250,22 @@ public static class GitHubNames
             );
     }
 
+    // A label to add, remove or create: a standard label comes back in its standard spelling, so a write never
+    // creates a near-duplicate of one; any other name is returned as given, to be matched against the repository
+    public static string RepositoryLabel(string value, string parameterName)
+    {
+        string label = Label(value: value, parameterName: parameterName);
+
+        // GitHub trims a label name, so a padded name would quietly stand for a different label
+        ThrowIf(
+            invalid: !StringComparer.Ordinal.Equals(x: label, y: label.Trim()),
+            parameterName: parameterName,
+            rule: "it must not start or end with whitespace"
+        );
+
+        return StandardLabels.FindStandard(label) ?? label;
+    }
+
     // GitHub stores a label colour as six hex digits without '#', and returns it in lower case
     public static string LabelColour(string value, string parameterName)
     {
