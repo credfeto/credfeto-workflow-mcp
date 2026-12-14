@@ -2397,11 +2397,12 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "label_add", Title = "Label add", ReadOnly = false, Destructive = false, Idempotent = true)]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Adds standard labels to one pull request or issue, one label per call so existing labels are kept, refusing priority labels, and returns the labels it now carries"
+        "Adds labels to one pull request or issue, one label per call so existing labels are kept, and returns the labels it now carries; a standard label is written in its standard spelling, any other label must already exist in the repository (matched without regard to case, written in the repository's spelling; create it first with label_create), and priority labels are refused"
     )]
     public static Task<LabelChangeResponse> LabelAddAsync(
         [Description("The repository, as owner/name")] string repo,
-        [Description("The standard labels to add")] IReadOnlyList<string> labels,
+        [Description("The labels to add: standard labels, or labels that already exist in the repository")]
+            IReadOnlyList<string> labels,
         ILabelService service,
         IRequestToolMode toolMode,
         [Description(
@@ -2446,11 +2447,12 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Removes standard labels from one pull request or issue, one label per call, refusing priority labels, On Hold, and Blocked unless this agent added it last, and returns the labels it still carries"
+        "Removes labels from one pull request or issue, one label per call, matched without regard to case, refusing priority labels, On Hold, and Blocked unless this agent added it last, and returns the labels it still carries; a label the item does not carry is left alone"
     )]
     public static Task<LabelChangeResponse> LabelRemoveAsync(
         [Description("The repository, as owner/name")] string repo,
-        [Description("The standard labels to remove")] IReadOnlyList<string> labels,
+        [Description("The labels to remove: standard labels or the repository's own labels")]
+            IReadOnlyList<string> labels,
         ILabelService service,
         IRequestToolMode toolMode,
         [Description(
@@ -2537,11 +2539,14 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Creates a standard label in a repository with the given description and colour, or updates an existing label to them, and returns whether it was created, updated or already unchanged"
+        "Creates a label in a repository with the given description and colour, or updates an existing label to them, and returns whether it was created, updated or already unchanged; a standard label is written in its standard spelling, any other name as given"
     )]
     public static async Task<LabelCreateResponse> LabelCreateAsync(
         [Description("The repository, as owner/name")] string repo,
-        [Description("The standard label to create, in any case; it is written in its standard spelling")] string name,
+        [Description(
+            "The label to create; a standard label in any case is written in its standard spelling, any other name as given"
+        )]
+            string name,
         [Description("The label description, at most 100 characters")] string description,
         [Description("The label colour, as 6 hexadecimal digits without '#'")] string color,
         ILabelService service,

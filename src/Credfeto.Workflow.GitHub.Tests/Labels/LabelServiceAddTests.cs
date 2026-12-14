@@ -228,8 +228,8 @@ public sealed class LabelServiceAddTests : GitHubClientTestBase
     [InlineData(" ")]
     [InlineData("Bug,Enhancement")]
     [InlineData("Bug\n")]
-    [InlineData("Not A Standard Label")]
-    [InlineData("credfeto-workflow-mcp")]
+    [InlineData(" Bug")]
+    [InlineData("Tech Debt ")]
     public async Task InvalidLabelIsRejectedAsync(string label)
     {
         using RecordingHttpMessageHandler upstream = new(Unexpected);
