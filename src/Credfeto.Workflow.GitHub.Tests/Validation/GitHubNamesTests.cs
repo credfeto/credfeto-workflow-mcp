@@ -340,6 +340,28 @@ public sealed class GitHubNamesTests : TestBase
     }
 
     [Theory]
+    [InlineData("Bug", "Bug")]
+    [InlineData("tech debt", "Tech Debt")]
+    [InlineData("app: publisher", "app: publisher")]
+    [InlineData("Type: Feature", "Type: Feature")]
+    public static void RepositoryLabelReturnsTheStandardSpellingOrTheNameAsGiven(string value, string expected)
+    {
+        Assert.Equal(expected: expected, actual: GitHubNames.RepositoryLabel(value: value, parameterName: PARAMETER));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a,b")]
+    [InlineData("a\tb")]
+    [InlineData(" On Hold ")]
+    [InlineData("Bug ")]
+    [InlineData("123456789012345678901234567890123456789012345678901")]
+    public static void RepositoryLabelRejectsInvalidValues(string value)
+    {
+        AssertRejected(() => GitHubNames.RepositoryLabel(value: value, parameterName: PARAMETER));
+    }
+
+    [Theory]
     [InlineData("d73a4a", "d73a4a")]
     [InlineData("D73A4A", "d73a4a")]
     [InlineData("000000", "000000")]
