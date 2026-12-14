@@ -1,5 +1,8 @@
 # Build context is the published output folder (dotnet publish -r <rid> --self-contained), not the repository root
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.0-rc.3-resolute-chiseled@sha256:e7f17490b7d668dbcba8671ed287e3e023bb385e8aa7851f3c803acbd3aff61e
+FROM gcr.io/distroless/cc-debian13@sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a
+
+# distroless cc ships no ICU libraries
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true
 
 WORKDIR /usr/src/app
 
@@ -7,7 +10,8 @@ WORKDIR /usr/src/app
 COPY Credfeto.Workflow.Mcp.Server .
 COPY appsettings.json .
 
-USER 1654
+# Keep the uid/gid used by earlier images so existing volumes stay writable
+USER 1654:1654
 
 # Fail the image build, not production, when the binary cannot start in this runtime image
 RUN [ "/usr/src/app/Credfeto.Workflow.Mcp.Server", "--self-test" ]
