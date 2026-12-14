@@ -10,6 +10,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+- Docker - move the runtime image to distroless cc-debian13 pinned by digest - #237
 ### Added
 - pr_finalise_dependency MCP tool readies a Dependabot PR and enables auto-merge - #207
 - repo_invitation_list and repo_invitation_accept MCP tools for the caller's invitations - #223
