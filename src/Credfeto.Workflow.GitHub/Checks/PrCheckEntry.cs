@@ -3,8 +3,7 @@ using Credfeto.Workflow.Data.Models.Models;
 
 namespace Credfeto.Workflow.GitHub.Checks;
 
-// One check run or commit status reduced to what judging needs; a status has no app and no conclusion, and only an
-// Actions check run of the repository being read has a workflow job
+// One check run or commit status reduced to what judging needs; a status has no app, no conclusion and no details link
 [DebuggerDisplay("{Id}: {Name} {Verdict}")]
 internal sealed record PrCheckEntry(
     string Name,
@@ -15,5 +14,5 @@ internal sealed record PrCheckEntry(
     PrChecksVerdict Verdict,
     string? CompletedAt,
     bool IsRunning,
-    ActionsJob? Job
+    string? DetailsUrl
 );

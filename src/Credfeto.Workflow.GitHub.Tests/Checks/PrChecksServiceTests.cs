@@ -1002,7 +1002,7 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
     {
         PrChecksResponse response = await this.ReadCommitAsync(
             required: NothingRequired,
-            runs: Runs(RunWithDetails(id: 7, conclusion: "failure", detailsUrl: detailsUrl)),
+            runs: Runs(Run(id: 7, name: "build", conclusion: "failure", detailsUrl: detailsUrl)),
             statuses: NO_STATUSES,
             all: false
         );
@@ -1051,7 +1051,7 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
     {
         PrChecksResponse response = await this.ReadCommitAsync(
             required: NothingRequired,
-            runs: Runs(RunWithDetails(id: 7, conclusion: "failure", detailsUrl: detailsUrl)),
+            runs: Runs(Run(id: 7, name: "build", conclusion: "failure", detailsUrl: detailsUrl)),
             statuses: NO_STATUSES,
             all: false
         );
@@ -1083,7 +1083,7 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
     {
         PrChecksResponse response = await this.ReadCommitAsync(
             required: NothingRequired,
-            runs: Runs(RunWithDetails(id: 7, conclusion: null, detailsUrl: ACTIONS_JOB_URL)),
+            runs: Runs(Run(id: 7, name: "build", conclusion: null, detailsUrl: ACTIONS_JOB_URL)),
             statuses: NO_STATUSES,
             all: false
         );
@@ -1100,7 +1100,7 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         PrChecksResponse response = await this.ReadCommitAsync(
             required: NothingRequired,
             runs: Runs(
-                RunWithDetails(id: 1, conclusion: "cancelled", detailsUrl: ACTIONS_JOB_URL),
+                Run(id: 1, name: "build", conclusion: "cancelled", detailsUrl: ACTIONS_JOB_URL),
                 RunWithStatus(id: 2, name: "build", status: "queued")
             ),
             statuses: NO_STATUSES,
@@ -1353,17 +1353,12 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         return "{\"statuses\":[" + string.Join(separator: ',', value: statuses) + "]}";
     }
 
-    private static string Run(long id, string name, string? conclusion, long appId = APP_ID)
+    // The details link is given verbatim, or left out when null
+    private static string Run(long id, string name, string? conclusion, long appId = APP_ID, string? detailsUrl = null)
     {
-        return conclusion is null
+        string run = conclusion is null
             ? $$$"""{"id":{{{id}}},"name":"{{{name}}}","status":"in_progress","conclusion":null,"completed_at":null,"app":{"id":{{{appId}}} }}"""
             : $$$"""{"id":{{{id}}},"name":"{{{name}}}","status":"completed","conclusion":"{{{conclusion}}}","completed_at":"{{{COMPLETED_AT}}}","app":{"id":{{{appId}}} }}""";
-    }
-
-    // A run of the "build" check by the Actions app whose details link is given verbatim, or left out when null
-    private static string RunWithDetails(long id, string? conclusion, string? detailsUrl)
-    {
-        string run = Run(id: id, name: "build", conclusion: conclusion);
 
         return detailsUrl is null
             ? run

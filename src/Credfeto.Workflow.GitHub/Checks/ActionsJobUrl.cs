@@ -11,7 +11,7 @@ internal static partial class ActionsJobUrl
 {
     private const int REGEX_TIMEOUT_MILLISECONDS = 1000;
 
-    public static ActionsJob? Parse(string? detailsUrl, string? repository)
+    public static ActionsJob? Parse(string? detailsUrl, string repository)
     {
         if (detailsUrl is null)
         {

@@ -30,16 +30,13 @@ internal static class PrChecksEvaluator
         bool all
     )
     {
-        IReadOnlyList<PrCheckEntry> entries =
-        [
-            .. runs.Select(run => ToEntry(run: run, repository: repository)).Concat(statuses.Select(ToEntry)),
-        ];
+        IReadOnlyList<PrCheckEntry> entries = [.. runs.Select(ToEntry).Concat(statuses.Select(ToEntry))];
         IReadOnlyList<PrCheckEntry> latest = Latest(entries);
 
         IReadOnlyList<PrCheckResult> checks =
         [
             .. Requirements(required: required, latest: latest, all: all)
-                .Select(requirement => Judge(requirement: requirement, latest: latest))
+                .Select(requirement => Judge(requirement: requirement, latest: latest, repository: repository))
                 .OrderBy(keySelector: check => check.Name, comparer: StringComparer.Ordinal),
         ];
 
@@ -63,11 +60,7 @@ internal static class PrChecksEvaluator
         IReadOnlyList<CommitStatusResponse?> statuses
     )
     {
-        // Only whether a check reported matters here, so no repository is given and no run's job is resolved
-        IReadOnlyList<PrCheckEntry> entries =
-        [
-            .. runs.Select(run => ToEntry(run: run, repository: null)).Concat(statuses.Select(ToEntry)),
-        ];
+        IReadOnlyList<PrCheckEntry> entries = [.. runs.Select(ToEntry).Concat(statuses.Select(ToEntry))];
 
         return required
             .Where(requirement => !entries.Any(entry => Reports(entry: entry, requirement: requirement)))
@@ -91,7 +84,7 @@ internal static class PrChecksEvaluator
             && RunningStatuses.Contains(value: status, comparer: StringComparer.Ordinal);
     }
 
-    private static PrCheckEntry ToEntry(CheckRunResponse? run, string? repository)
+    private static PrCheckEntry ToEntry(CheckRunResponse? run)
     {
         if (run is null)
         {
@@ -107,7 +100,7 @@ internal static class PrChecksEvaluator
             Verdict: RunVerdict(run.Conclusion),
             CompletedAt: run.CompletedAt,
             IsRunning: IsRunning(run),
-            Job: ActionsJobUrl.Parse(detailsUrl: run.DetailsUrl, repository: repository)
+            DetailsUrl: run.DetailsUrl
         );
     }
 
@@ -127,7 +120,7 @@ internal static class PrChecksEvaluator
             Verdict: StatusVerdict(status.State),
             CompletedAt: status.UpdatedAt,
             IsRunning: false,
-            Job: null
+            DetailsUrl: null
         );
     }
 
@@ -232,7 +225,7 @@ internal static class PrChecksEvaluator
         return new(Check: new(Name: name, AppId: null), Required: false);
     }
 
-    private static PrCheckResult Judge(Requirement requirement, IReadOnlyList<PrCheckEntry> latest)
+    private static PrCheckResult Judge(Requirement requirement, IReadOnlyList<PrCheckEntry> latest, string repository)
     {
         RequiredCheck check = requirement.Check;
         string baseName = UpstreamText.ReplaceLineBreaking(check.Name);
@@ -259,7 +252,7 @@ internal static class PrChecksEvaluator
 
         // A check still running has no outcome yet, so it keeps no completion time, run id or workflow job
         bool finished = worst.Verdict != PrChecksVerdict.Pending;
-        ActionsJob? job = finished ? worst.Job : null;
+        ActionsJob? job = finished ? ActionsJobUrl.Parse(detailsUrl: worst.DetailsUrl, repository: repository) : null;
 
         return new(
             Name: name,
