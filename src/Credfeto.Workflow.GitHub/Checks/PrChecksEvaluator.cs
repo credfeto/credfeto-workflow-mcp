@@ -30,7 +30,10 @@ internal static class PrChecksEvaluator
         bool all
     )
     {
-        IReadOnlyList<PrCheckEntry> entries = [.. runs.Select(ToEntry).Concat(statuses.Select(ToEntry))];
+        IReadOnlyList<PrCheckEntry> entries =
+        [
+            .. runs.Select(run => ToEntry(run: run, repository: repository)).Concat(statuses.Select(ToEntry)),
+        ];
         IReadOnlyList<PrCheckEntry> latest = Latest(entries);
 
         IReadOnlyList<PrCheckResult> checks =
@@ -60,7 +63,11 @@ internal static class PrChecksEvaluator
         IReadOnlyList<CommitStatusResponse?> statuses
     )
     {
-        IReadOnlyList<PrCheckEntry> entries = [.. runs.Select(ToEntry).Concat(statuses.Select(ToEntry))];
+        // Only whether a check reported matters here, so no repository is given and no run's job is resolved
+        IReadOnlyList<PrCheckEntry> entries =
+        [
+            .. runs.Select(run => ToEntry(run: run, repository: null)).Concat(statuses.Select(ToEntry)),
+        ];
 
         return required
             .Where(requirement => !entries.Any(entry => Reports(entry: entry, requirement: requirement)))
@@ -84,7 +91,7 @@ internal static class PrChecksEvaluator
             && RunningStatuses.Contains(value: status, comparer: StringComparer.Ordinal);
     }
 
-    private static PrCheckEntry ToEntry(CheckRunResponse? run)
+    private static PrCheckEntry ToEntry(CheckRunResponse? run, string? repository)
     {
         if (run is null)
         {
@@ -99,7 +106,8 @@ internal static class PrChecksEvaluator
             Conclusion: run.Conclusion,
             Verdict: RunVerdict(run.Conclusion),
             CompletedAt: run.CompletedAt,
-            IsRunning: IsRunning(run)
+            IsRunning: IsRunning(run),
+            Job: ActionsJobUrl.Parse(detailsUrl: run.DetailsUrl, repository: repository)
         );
     }
 
@@ -118,7 +126,8 @@ internal static class PrChecksEvaluator
             Conclusion: null,
             Verdict: StatusVerdict(status.State),
             CompletedAt: status.UpdatedAt,
-            IsRunning: false
+            IsRunning: false,
+            Job: null
         );
     }
 
@@ -248,8 +257,9 @@ internal static class PrChecksEvaluator
             );
         }
 
-        // A check still running has no outcome yet, so it keeps no completion time or run id
+        // A check still running has no outcome yet, so it keeps no completion time, run id or workflow job
         bool finished = worst.Verdict != PrChecksVerdict.Pending;
+        ActionsJob? job = finished ? worst.Job : null;
 
         return new(
             Name: name,
@@ -258,7 +268,9 @@ internal static class PrChecksEvaluator
             RunId: finished ? worst.Id : null,
             Required: requirement.Required,
             Reported: true,
-            Kind: worst.IsStatus ? PrCheckKind.Status : PrCheckKind.CheckRun
+            Kind: worst.IsStatus ? PrCheckKind.Status : PrCheckKind.CheckRun,
+            WorkflowRunId: job?.WorkflowRunId,
+            JobId: job?.JobId
         );
     }
 
