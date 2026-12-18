@@ -2447,7 +2447,7 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Removes labels from one pull request or issue, one label per call, matched without regard to case, refusing priority labels, On Hold, and Blocked unless this agent added it last, and returns the labels it still carries; a label the item does not carry is left alone. A priority is changed instead with pr_edit or issue_edit and priority, which replaces the item's priority label"
+        "Removes labels from one pull request or issue, one label per call, matched without regard to case, refusing priority labels, On Hold, and Blocked unless this agent added it last, and returns the labels it still carries; a label the item does not carry is left alone. A priority is changed instead with pr_edit or issue_edit and priority, which replaces the item's priority label, or a closing issue's labels are copied to a pull request with pr_sync_labels"
     )]
     public static Task<LabelChangeResponse> LabelRemoveAsync(
         [Description("The repository, as owner/name")] string repo,
