@@ -3625,7 +3625,9 @@ public sealed class WorkflowMcpToolsTests : TestBase
     {
         return
         [
-            new LabelRefusedException("the label Urgent was refused: a priority label may only be changed by a human"),
+            new LabelRefusedException(
+                "the label Urgent was refused: a priority label may only be changed by a human; set it with pr_edit and priority, or copy a closing issue's labels with pr_sync_labels"
+            ),
             new LabelChangeFailedException("could not change the labels of " + REPOSITORY + "#41"),
             new PullRequestNotFoundException("pull request " + REPOSITORY + "#41 was not found"),
             new IssueNotFoundException("issue " + REPOSITORY + "#16 was not found"),

@@ -252,4 +252,23 @@ public sealed class LabelServiceIssueOnlyTests : GitHubClientTestBase
         Assert.Equal(expected: label, actual: exception.Label);
         Assert.Empty(upstream.Requests);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PriorityLabelIsRefusedNamingIssueEditAsync(bool removing)
+    {
+        using RecordingHttpMessageHandler upstream = new(Unexpected);
+
+        LabelRefusedException exception = await Assert.ThrowsAsync<LabelRefusedException>(() =>
+            this.ChangeAsync(upstream: upstream, removing: removing, labels: ["Medium"])
+        );
+
+        Assert.Equal(
+            expected: "a priority label may only be changed by a human; set it with issue_edit and priority",
+            actual: exception.Rule,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Empty(upstream.Requests);
+    }
 }

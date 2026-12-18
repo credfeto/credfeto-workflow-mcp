@@ -18,7 +18,11 @@ namespace Credfeto.Workflow.GitHub.Labels;
 
 public sealed class LabelService : ILabelService
 {
-    private const string PRIORITY_RULE = "a priority label may only be changed by a human";
+    // Each priority refusal names the tools an agent may use instead, which differ between a pull request and an issue
+    private const string PRIORITY_RULE_PULL_REQUEST =
+        "a priority label may only be changed by a human; set it with pr_edit and priority, or copy a closing issue's labels with pr_sync_labels";
+    private const string PRIORITY_RULE_ISSUE =
+        "a priority label may only be changed by a human; set it with issue_edit and priority";
     private const string ON_HOLD_RULE = "On Hold may only be removed by a human";
     private const string BLOCKED_RULE = "Blocked may only be removed when it was last added by this agent";
     private const string MISSING_RULE = "the repository has no such label; create it first with label_create";
@@ -42,7 +46,11 @@ public sealed class LabelService : ILabelService
     )
     {
         LabelTarget target = Target(repository: repository, pullRequest: pullRequest, issue: issue);
-        IReadOnlyList<string> validLabels = ValidLabels(labels: labels, removing: false);
+        IReadOnlyList<string> validLabels = ValidLabels(
+            labels: labels,
+            removing: false,
+            isPullRequest: target.IsPullRequest
+        );
 
         return this.AddLabelsAsync(target: target, validLabels: validLabels, cancellationToken: cancellationToken);
     }
@@ -56,7 +64,11 @@ public sealed class LabelService : ILabelService
     )
     {
         LabelTarget target = Target(repository: repository, pullRequest: pullRequest, issue: issue);
-        IReadOnlyList<string> validLabels = ValidLabels(labels: labels, removing: true);
+        IReadOnlyList<string> validLabels = ValidLabels(
+            labels: labels,
+            removing: true,
+            isPullRequest: target.IsPullRequest
+        );
 
         return this.RemoveLabelsAsync(target: target, validLabels: validLabels, cancellationToken: cancellationToken);
     }
@@ -70,7 +82,11 @@ public sealed class LabelService : ILabelService
     {
         // Every argument is validated before the issue is read, so invalid input never costs a GitHub call
         LabelTarget target = IssueTarget(repository: repository, issue: issue);
-        IReadOnlyList<string> validLabels = ValidLabels(labels: labels, removing: false);
+        IReadOnlyList<string> validLabels = ValidLabels(
+            labels: labels,
+            removing: false,
+            isPullRequest: target.IsPullRequest
+        );
 
         return this.AddToCheckedIssueAsync(
             target: target,
@@ -87,7 +103,11 @@ public sealed class LabelService : ILabelService
     )
     {
         LabelTarget target = IssueTarget(repository: repository, issue: issue);
-        IReadOnlyList<string> validLabels = ValidLabels(labels: labels, removing: true);
+        IReadOnlyList<string> validLabels = ValidLabels(
+            labels: labels,
+            removing: true,
+            isPullRequest: target.IsPullRequest
+        );
 
         return this.RemoveFromCheckedIssueAsync(
             target: target,
@@ -535,7 +555,7 @@ public sealed class LabelService : ILabelService
             : new(Repository: validRepository, Number: issueNumber, IsPullRequest: false);
     }
 
-    private static IReadOnlyList<string> ValidLabels(IReadOnlyList<string> labels, bool removing)
+    private static IReadOnlyList<string> ValidLabels(IReadOnlyList<string> labels, bool removing, bool isPullRequest)
     {
         if (labels.Count == 0)
         {
@@ -556,7 +576,7 @@ public sealed class LabelService : ILabelService
         {
             if (StandardLabels.IsPriority(label))
             {
-                throw Refused(label: label, rule: PRIORITY_RULE);
+                throw Refused(label: label, rule: isPullRequest ? PRIORITY_RULE_PULL_REQUEST : PRIORITY_RULE_ISSUE);
             }
 
             if (removing && StringComparer.OrdinalIgnoreCase.Equals(x: label, y: StandardLabels.ON_HOLD))
