@@ -20,6 +20,12 @@ public sealed class LabelServiceRemoveTests : GitHubClientTestBase
     private const string BLOCKED_RULE = "Blocked may only be removed when it was last added by this agent";
     private const string AGENT = """{"login":"workflow-agent"}""";
 
+    private const string PRIORITY_RULE_PULL_REQUEST =
+        "a priority label may only be changed by a human; set it with pr_edit and priority, or copy a closing issue's labels with pr_sync_labels";
+
+    private const string PRIORITY_RULE_ISSUE =
+        "a priority label may only be changed by a human; set it with issue_edit and priority";
+
     private const string ISSUE_URI = GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/issues/5";
 
     private static HttpResponseMessage Unexpected(int index)
@@ -152,7 +158,21 @@ public sealed class LabelServiceRemoveTests : GitHubClientTestBase
             this.RemoveAsync(upstream: upstream, labels: ["Urgent"])
         );
 
-        Assert.Equal(expected: "a priority label may only be changed by a human", actual: exception.Rule);
+        Assert.Equal(expected: PRIORITY_RULE_PULL_REQUEST, actual: exception.Rule, comparer: StringComparer.Ordinal);
+        Assert.Empty(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task PriorityLabelOnAnIssueIsRefusedNamingIssueEditAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(Unexpected);
+
+        LabelRefusedException exception = await Assert.ThrowsAsync<LabelRefusedException>(() =>
+            this.RemoveAsync(upstream: upstream, labels: ["Low"], pullRequest: null, issue: 5)
+        );
+
+        Assert.Equal(expected: "Low", actual: exception.Label, comparer: StringComparer.Ordinal);
+        Assert.Equal(expected: PRIORITY_RULE_ISSUE, actual: exception.Rule, comparer: StringComparer.Ordinal);
         Assert.Empty(upstream.Requests);
     }
 

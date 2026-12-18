@@ -2397,7 +2397,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "label_add", Title = "Label add", ReadOnly = false, Destructive = false, Idempotent = true)]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Adds labels to one pull request or issue, one label per call so existing labels are kept, and returns the labels it now carries; a standard label is written in its standard spelling, any other label must already exist in the repository (matched without regard to case, written in the repository's spelling; create it first with label_create), and priority labels are refused"
+        "Adds labels to one pull request or issue, one label per call so existing labels are kept, and returns the labels it now carries; a standard label is written in its standard spelling, any other label must already exist in the repository (matched without regard to case, written in the repository's spelling; create it first with label_create), and priority labels are refused: set a priority with pr_edit or issue_edit and priority, or copy a closing issue's labels to a pull request with pr_sync_labels"
     )]
     public static Task<LabelChangeResponse> LabelAddAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -2447,7 +2447,7 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Removes labels from one pull request or issue, one label per call, matched without regard to case, refusing priority labels, On Hold, and Blocked unless this agent added it last, and returns the labels it still carries; a label the item does not carry is left alone"
+        "Removes labels from one pull request or issue, one label per call, matched without regard to case, refusing priority labels, On Hold, and Blocked unless this agent added it last, and returns the labels it still carries; a label the item does not carry is left alone. A priority is changed instead with pr_edit or issue_edit and priority, which replaces the item's priority label"
     )]
     public static Task<LabelChangeResponse> LabelRemoveAsync(
         [Description("The repository, as owner/name")] string repo,

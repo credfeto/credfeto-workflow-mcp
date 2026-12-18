@@ -161,7 +161,11 @@ public sealed class LabelServiceRepositoryLabelTests : GitHubClientTestBase
             this.AddAsync(upstream: upstream, labels: ["app: publisher", priority])
         );
 
-        Assert.Equal(expected: "a priority label may only be changed by a human", actual: exception.Rule);
+        Assert.Equal(
+            expected: "a priority label may only be changed by a human; set it with pr_edit and priority, or copy a closing issue's labels with pr_sync_labels",
+            actual: exception.Rule,
+            comparer: StringComparer.Ordinal
+        );
         Assert.Empty(upstream.Requests);
     }
 
