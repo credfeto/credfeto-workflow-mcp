@@ -195,9 +195,11 @@ public sealed class PrPostMergeRunsService : IPrPostMergeRunsService
     // The query already names the commit and branch, so a run for anything else is a response this service cannot trust
     private static PostMergeRun ToRun(WorkflowRunResponse? run, MergeCommit merge)
     {
-        if (run is not { Id: { } id, Name: { Length: > 0 } name })
+        if (run is not { Id: { } id, WorkflowId: { } workflowId, Name: { Length: > 0 } name })
         {
-            throw new GitHubInvalidResponseException("GitHub returned a workflow run without an id or name");
+            throw new GitHubInvalidResponseException(
+                "GitHub returned a workflow run without an id, workflow id or name"
+            );
         }
 
         if (
@@ -210,6 +212,7 @@ public sealed class PrPostMergeRunsService : IPrPostMergeRunsService
 
         return new(
             Id: id,
+            WorkflowId: workflowId,
             Workflow: name,
             Status: run.Status,
             Conclusion: run.Conclusion,
@@ -219,7 +222,7 @@ public sealed class PrPostMergeRunsService : IPrPostMergeRunsService
     }
 
     // Each workflow is judged by its newest run, using the same rules as a pull request's own checks, so a run a re-run
-    // replaced does not count
+    // replaced does not count. Workflows are told apart by id, since two workflow files can share a display name
     private static PrPostMergeRunsResponse Judge(
         string repository,
         int pullRequest,
@@ -227,10 +230,7 @@ public sealed class PrPostMergeRunsService : IPrPostMergeRunsService
         IReadOnlyList<PostMergeRun> runs
     )
     {
-        IReadOnlyList<PostMergeRun> deciders =
-        [
-            .. runs.GroupBy(keySelector: run => run.Workflow, comparer: StringComparer.Ordinal).Select(Decider),
-        ];
+        IReadOnlyList<PostMergeRun> deciders = [.. runs.GroupBy(keySelector: run => run.WorkflowId).Select(Decider)];
 
         HashSet<long> deciderIds = [.. deciders.Select(run => run.Id)];
         IReadOnlyList<PrChecksVerdict> verdicts =
@@ -307,6 +307,7 @@ public sealed class PrPostMergeRunsService : IPrPostMergeRunsService
     [DebuggerDisplay("{Id}: {Workflow} {Status} {Conclusion}")]
     private readonly record struct PostMergeRun(
         long Id,
+        long WorkflowId,
         string Workflow,
         string? Status,
         string? Conclusion,

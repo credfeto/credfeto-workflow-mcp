@@ -270,23 +270,46 @@ public sealed class PrPostMergeRunsServiceTests : GitHubClientTestBase
     }
 
     [Fact]
-    public async Task ReadAsyncTellsWorkflowsApartByTheirExactNameAsync()
+    public async Task ReadAsyncTellsApartWorkflowsThatShareANameAsync()
     {
         PrPostMergeRunsResponse response = await this.ReadRunsAsync(
-            Run(id: 1, name: "build", conclusion: "failure", createdAt: EARLIER),
-            Run(id: 2, name: "Build", conclusion: "success", createdAt: LATER)
+            Run(id: 1, name: "Build", conclusion: "failure", createdAt: EARLIER, workflowId: 11),
+            Run(id: 2, name: "Build", conclusion: "success", createdAt: LATER, workflowId: 12)
         );
 
         Assert.Equal(expected: PrPostMergeRunsVerdict.Failed, actual: response.Verdict);
         Assert.Equal(expected: 1, actual: response.Passed);
         Assert.Equal(expected: 1, actual: response.Failed);
+        Assert.Equal(
+            expected: ["completed", "completed"],
+            actual: [.. response.Runs.Select(run => run.Status)],
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task ReadAsyncJudgesAWorkflowRenamedBetweenRunsAsOneWorkflowAsync()
+    {
+        PrPostMergeRunsResponse response = await this.ReadRunsAsync(
+            Run(id: 1, name: "build", conclusion: "failure", createdAt: EARLIER, workflowId: 11),
+            Run(id: 2, name: "Build", conclusion: "success", createdAt: LATER, workflowId: 11)
+        );
+
+        Assert.Equal(expected: PrPostMergeRunsVerdict.Passed, actual: response.Verdict);
+        Assert.Equal(expected: 1, actual: response.Passed);
+        Assert.Equal(expected: 0, actual: response.Failed);
+        Assert.Equal(
+            expected: ["completed", "superseded"],
+            actual: [.. response.Runs.Select(run => run.Status)],
+            comparer: StringComparer.Ordinal
+        );
     }
 
     [Fact]
     public async Task ReadAsyncShowsEachFieldOnOneLineAndAMissingOneAsADashAsync()
     {
         PrPostMergeRunsResponse response = await this.ReadRunsAsync(
-            $$"""{"id":9,"name":"Build\nlinux","conclusion":null,"head_sha":"{{MERGE_SHA}}","head_branch":"main","created_at":"{{EARLIER}}"}"""
+            $$"""{"id":9,"workflow_id":11,"name":"Build\nlinux","conclusion":null,"head_sha":"{{MERGE_SHA}}","head_branch":"main","created_at":"{{EARLIER}}"}"""
         );
 
         Assert.Equal(
@@ -537,9 +560,10 @@ public sealed class PrPostMergeRunsServiceTests : GitHubClientTestBase
 
     [Theory]
     [InlineData("null")]
-    [InlineData("""{"name":"Build","conclusion":"success"}""")]
-    [InlineData("""{"id":1,"conclusion":"success"}""")]
-    [InlineData("""{"id":1,"name":"","conclusion":"success"}""")]
+    [InlineData("""{"workflow_id":11,"name":"Build","conclusion":"success"}""")]
+    [InlineData("""{"id":1,"name":"Build","conclusion":"success"}""")]
+    [InlineData("""{"id":1,"workflow_id":11,"conclusion":"success"}""")]
+    [InlineData("""{"id":1,"workflow_id":11,"name":"","conclusion":"success"}""")]
     public async Task ReadAsyncReportsAnIncompleteRunAsAFailedReadAsync(string run)
     {
         using RecordingHttpMessageHandler upstream = Respond(
@@ -549,7 +573,10 @@ public sealed class PrPostMergeRunsServiceTests : GitHubClientTestBase
 
         PrPostMergeRunsFailedException exception = await this.AssertFailedAsync(upstream);
 
-        AssertInvalid(exception: exception, message: "GitHub returned a workflow run without an id or name");
+        AssertInvalid(
+            exception: exception,
+            message: "GitHub returned a workflow run without an id, workflow id or name"
+        );
     }
 
     [Theory]
@@ -674,11 +701,29 @@ public sealed class PrPostMergeRunsServiceTests : GitHubClientTestBase
         string createdAt,
         string status = "completed",
         string sha = MERGE_SHA,
-        string branch = BRANCH
+        string branch = BRANCH,
+        long? workflowId = null
     )
     {
         string value = conclusion is null ? "null" : "\"" + conclusion + "\"";
+        long workflow = workflowId ?? WorkflowIdOf(name);
 
-        return $$"""{"id":{{id}},"name":"{{name}}","status":"{{status}}","conclusion":{{value}},"head_sha":"{{sha}}","head_branch":"{{branch}}","event":"push","run_attempt":1,"created_at":"{{createdAt}}"}""";
+        return $$"""{"id":{{id}},"workflow_id":{{workflow}},"name":"{{name}}","status":"{{status}}","conclusion":{{value}},"head_sha":"{{sha}}","head_branch":"{{branch}}","event":"push","run_attempt":1,"created_at":"{{createdAt}}"}""";
+    }
+
+    // Each workflow name the tests use stands for its own workflow file unless a test gives the id itself
+    private static long WorkflowIdOf(string name)
+    {
+        return name switch
+        {
+            "Build" => 1,
+            "Deploy" => 2,
+            "Release" => 3,
+            _ => throw new ArgumentOutOfRangeException(
+                paramName: nameof(name),
+                actualValue: name,
+                message: "No workflow id for this name"
+            ),
+        };
     }
 }

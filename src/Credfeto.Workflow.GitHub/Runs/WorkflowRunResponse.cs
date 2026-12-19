@@ -8,6 +8,7 @@ namespace Credfeto.Workflow.GitHub.Runs;
 [DebuggerDisplay("{Id}: {Name} {Status} {Conclusion}")]
 internal sealed record WorkflowRunResponse(
     [property: JsonPropertyName("id")] long? Id,
+    [property: JsonPropertyName("workflow_id")] long? WorkflowId,
     [property: JsonPropertyName("name")] string? Name,
     [property: JsonPropertyName("status")] string? Status,
     [property: JsonPropertyName("conclusion")] string? Conclusion,

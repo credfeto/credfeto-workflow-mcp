@@ -967,7 +967,8 @@ User-Agent: credfeto-workflow-mcp
 
 ### REST: the workflow runs on a merged pull request's merge commit and base branch (pr_post_merge_runs)
 # Filtered by head_sha=<merge sha> and branch=<base branch>, with the name URL-encoded. When total_count is over 100,
-# page=2 is read too; over 200 is refused. Every run returned must match both filters.
+# page=2 is read too; over 200 is refused. Every run returned must match both filters and carry a workflow_id, which
+# groups the runs by workflow, since two workflow files can share a name.
 GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/actions/runs?head_sha=b4cdf6ebb206db6e9ea8252af7799ad60118610c&branch=main&per_page=100
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json
