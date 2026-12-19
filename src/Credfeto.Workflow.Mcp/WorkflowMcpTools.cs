@@ -559,16 +559,19 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "issue_view", Title = "Issue view", ReadOnly = true)]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Reads the title, state, labels, assignees, milestone and body of an issue, and on request every comment with its author association, last edit time and whole body"
+        "Reads the title, state, labels, assignees, milestone and body of an issue or pull request, and on request its comments, oldest first, keeping the most recent 100 that match the filters, each with its author association, last edit time and whole body, plus counts of the comments read, matched and omitted"
     )]
     public static async Task<IssueViewResponse> IssueViewAsync(
         [Description("The repository, as owner/name")] string repo,
-        [Description("The issue number")] int issue,
+        [Description("The issue or pull request number")] int issue,
         IIssueService service,
         [Description(
-            "Whether to also return every comment, oldest first, with its author, author association, creation and last edit times and whole, unmodified body; false when not given"
+            "Whether to also return the most recent 100 comments that match the filters, oldest first, with their author, author association, creation and last edit times and whole, unmodified body; false when not given, though giving since or author returns comments too"
         )]
             bool comments = false,
+        [Description("Only comments created at or after this UTC time, as yyyy-MM-ddTHH:mm:ssZ")] string? since = null,
+        [Description("Only comments by this author, as a login or app/<slug>; compared case-insensitively")]
+            string? author = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -578,43 +581,6 @@ public sealed class WorkflowMcpTools
                 repository: repo,
                 issue: issue,
                 includeComments: comments,
-                cancellationToken: cancellationToken
-            );
-        }
-        catch (Exception exception)
-            when (exception
-                    is IssueNotFoundException
-                        or IssueViewFailedException
-                        or IssueCommentsIncompleteException
-                        or ParameterValidationException
-            )
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
-    [McpServerTool(Name = "issue_comments", Title = "Issue comments", ReadOnly = true)]
-    [InModes(ToolModes.All | ToolModes.Issues)]
-    [Description(
-        "Reads the comments of an issue or pull request, oldest first, keeping the most recent 100 that match the filters"
-    )]
-    public static async Task<IssueComments> IssueCommentsAsync(
-        [Description("The repository, as owner/name")] string repo,
-        [Description("The issue or pull request number")] int issue,
-        IIssueService service,
-        [Description("Only comments created at or after this UTC time, as yyyy-MM-ddTHH:mm:ssZ")] string? since = null,
-        [Description("Only comments by this author, as a login or app/<slug>; compared case-insensitively")]
-            string? author = null,
-        CancellationToken cancellationToken = default
-    )
-    {
-        try
-        {
-            return await service.CommentsAsync(
-                repository: repo,
-                issue: issue,
                 since: since,
                 author: author,
                 cancellationToken: cancellationToken

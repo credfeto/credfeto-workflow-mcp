@@ -3,7 +3,7 @@ using System.Diagnostics;
 
 namespace Credfeto.Workflow.Data.Models.Models;
 
-// Milestone is only given when the issue has one, and Comments only when they were asked for
+// Milestone is only given when the issue has one, and Comments with their summary only when they were asked for
 [DebuggerDisplay("{Issue}: {Title}")]
 public sealed record IssueViewResponse(
     string Issue,
@@ -13,5 +13,6 @@ public sealed record IssueViewResponse(
     IReadOnlyList<string> Assignees,
     string Body,
     string? Milestone = null,
-    IReadOnlyList<IssueViewComment>? Comments = null
+    IReadOnlyList<IssueViewComment>? Comments = null,
+    IssueCommentsSummary? CommentsSummary = null
 );

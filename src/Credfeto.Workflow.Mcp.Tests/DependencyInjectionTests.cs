@@ -23,7 +23,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "comment_view",
         "issue_add_sub_issue",
         "issue_block",
-        "issue_comments",
         "issue_create",
         "issue_edit",
         "issue_list",
@@ -68,6 +67,17 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         ];
 
         Assert.DoesNotContain(expected: "ping", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void TheIssueCommentsToolIsNotRegistered()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "issue_comments", collection: names, comparer: StringComparer.Ordinal);
     }
 
     [Fact]
@@ -151,7 +161,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("branch_compare")]
     [InlineData("branch_required_checks")]
     [InlineData("issue_view")]
-    [InlineData("issue_comments")]
     [InlineData("issue_list")]
     [InlineData("issue_search")]
     [InlineData("pr_search")]
@@ -233,11 +242,11 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void IssueViewTakesRepoAndIssueAndOptionalComments()
+    public void IssueViewTakesRepoAndIssueAndOptionalCommentsAndFilters()
     {
         JsonElement schema = this.GetTool("issue_view").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["comments", "issue", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["author", "comments", "issue", "repo", "since"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
     }
 
@@ -257,15 +266,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         JsonElement schema = this.GetTool("issue_plan_approval").ProtocolTool.InputSchema;
 
         Assert.Equal(expected: ["issue", "repo"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void IssueCommentsTakesRepoAndIssueAndOptionalFilters()
-    {
-        JsonElement schema = this.GetTool("issue_comments").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["author", "issue", "repo", "since"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
     }
 

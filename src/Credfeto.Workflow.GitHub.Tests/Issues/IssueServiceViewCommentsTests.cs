@@ -9,6 +9,7 @@ using Credfeto.Workflow.Data.Models.Models;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
 using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
+using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Issues;
 using Credfeto.Workflow.GitHub.Tests.Helpers;
 using Credfeto.Workflow.GitHub.Tests.Http;
@@ -20,7 +21,6 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
 {
     private const string REPOSITORY = "credfeto/credfeto-workflow-mcp";
     private const int ISSUE = 16;
-    private const string NOT_FOUND = "issue credfeto/credfeto-workflow-mcp#16 was not found";
     private const string INCOMPLETE = "could not read all the comments of credfeto/credfeto-workflow-mcp#16";
     private const string ISSUE_URL = "https://github.com/credfeto/credfeto-workflow-mcp/issues/16";
     private const string CREATED = "2026-01-02T03:04:05Z";
@@ -110,24 +110,69 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
         return new(restClient: rest, leakChecker: GetSubstitute<ILeakChecker>());
     }
 
-    private async Task<IssueViewResponse> ViewAsync(RecordingHttpMessageHandler upstream)
+    private async Task<IssueViewResponse> ViewAsync(
+        RecordingHttpMessageHandler upstream,
+        bool includeComments = true,
+        string? since = null,
+        string? author = null
+    )
     {
         return await this.CreateService(upstream)
             .ViewAsync(
                 repository: REPOSITORY,
                 issue: ISSUE,
-                includeComments: true,
+                includeComments: includeComments,
+                since: since,
+                author: author,
                 cancellationToken: this.CancellationToken()
             );
     }
 
-    private async Task<IReadOnlyList<IssueViewComment>> ServedAsync(string issue, string comments)
+    private async Task<IssueViewResponse> ServedViewAsync(
+        string issue,
+        string comments,
+        bool includeComments = true,
+        string? since = null,
+        string? author = null
+    )
     {
         using RecordingHttpMessageHandler upstream = new(Serve(issue: issue, comments: comments));
 
-        IssueViewResponse response = await this.ViewAsync(upstream);
+        return await this.ViewAsync(upstream: upstream, includeComments: includeComments, since: since, author: author);
+    }
+
+    private async Task<IReadOnlyList<IssueViewComment>> ServedAsync(
+        string issue,
+        string comments,
+        string? since = null,
+        string? author = null
+    )
+    {
+        IssueViewResponse response = await this.ServedViewAsync(
+            issue: issue,
+            comments: comments,
+            since: since,
+            author: author
+        );
 
         return Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(response.Comments);
+    }
+
+    private async Task AssertRejectedAsync(string? since, string? author, string parameterName)
+    {
+        using RecordingHttpMessageHandler upstream = new(Unexpected);
+
+        ParameterValidationException exception = await Assert.ThrowsAsync<ParameterValidationException>(() =>
+            this.ViewAsync(upstream: upstream, since: since, author: author)
+        );
+
+        Assert.Equal(expected: parameterName, actual: exception.ParameterName);
+        Assert.Empty(upstream.Requests);
+    }
+
+    private static IReadOnlyList<string> Ids(IReadOnlyList<IssueViewComment> comments)
+    {
+        return [.. comments.Select(comment => comment.Id)];
     }
 
     private async Task AssertIncompleteAsync(string issue, string comments)
@@ -283,7 +328,7 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
     }
 
     [Fact]
-    public async Task EveryCommentIsReturnedAcrossPagesAsync()
+    public async Task OnlyTheMostRecentHundredAreReturnedAcrossPagesAsync()
     {
         const string next = COMMENTS_URI + "?per_page=100&page=2";
         using RecordingHttpMessageHandler upstream = new(index =>
@@ -304,19 +349,244 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
         IReadOnlyList<IssueViewComment> comments = Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(
             response.Comments
         );
-        Assert.Equal(expected: 150, actual: comments.Count);
-        Assert.Equal(expected: "1", actual: comments[0].Id);
+        Assert.Equal(expected: 100, actual: comments.Count);
+        Assert.Equal(expected: "51", actual: comments[0].Id);
         Assert.Equal(expected: "150", actual: comments[^1].Id);
+        Assert.Equal(
+            expected: new IssueCommentsSummary(Printed: 100, Matched: 150, Total: 150, Omitted: 50),
+            actual: response.CommentsSummary
+        );
         Assert.Equal(expected: new(COMMENTS_URI + "?per_page=100"), actual: upstream.Requests[1].RequestUri);
         Assert.Equal(expected: new(next), actual: upstream.Requests[2].RequestUri);
     }
 
     [Fact]
+    public async Task ExactlyAHundredCommentsAreAllReturnedAsync()
+    {
+        IssueViewResponse response = await this.ServedViewAsync(
+            issue: Issue(100),
+            comments: Page(Enumerable.Range(start: 1, count: 100).Select(id => Comment(id)))
+        );
+
+        IReadOnlyList<IssueViewComment> comments = Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(
+            response.Comments
+        );
+        Assert.Equal(expected: "1", actual: comments[0].Id);
+        Assert.Equal(
+            expected: new IssueCommentsSummary(Printed: 100, Matched: 100, Total: 100, Omitted: 0),
+            actual: response.CommentsSummary
+        );
+    }
+
+    [Fact]
     public async Task IssueWithNoCommentsIsEmptyAsync()
     {
-        IReadOnlyList<IssueViewComment> comments = await this.ServedAsync(issue: Issue(0), comments: Page());
+        IssueViewResponse response = await this.ServedViewAsync(issue: Issue(0), comments: Page());
 
-        Assert.Empty(comments);
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(response.Comments));
+        Assert.Equal(
+            expected: new IssueCommentsSummary(Printed: 0, Matched: 0, Total: 0, Omitted: 0),
+            actual: response.CommentsSummary
+        );
+    }
+
+    [Fact]
+    public async Task CommentsAreNotReadWhenNotAskedForAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index == 0 ? Responses.Json(Issue(1)) : Unexpected(index)
+        );
+
+        IssueViewResponse response = await this.ViewAsync(upstream: upstream, includeComments: false);
+
+        Assert.Null(response.Comments);
+        Assert.Null(response.CommentsSummary);
+        _ = Assert.Single(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task SinceKeepsCommentsCreatedAtOrAfterItAsync()
+    {
+        IssueViewResponse response = await this.ServedViewAsync(
+            issue: Issue(3),
+            comments: Page(
+                Comment(id: 1, createdAt: "2026-01-02T03:04:04Z"),
+                Comment(id: 2, createdAt: "2026-01-02T03:04:05Z"),
+                Comment(id: 3, createdAt: "2026-01-02T03:04:06Z")
+            ),
+            since: "2026-01-02T03:04:05Z"
+        );
+
+        Assert.Equal(
+            expected: ["2", "3"],
+            actual: Ids(Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(response.Comments))
+        );
+        Assert.Equal(
+            expected: new IssueCommentsSummary(Printed: 2, Matched: 2, Total: 3, Omitted: 0),
+            actual: response.CommentsSummary
+        );
+    }
+
+    [Fact]
+    public async Task AuthorIsMatchedCaseInsensitivelyAsync()
+    {
+        IssueViewResponse response = await this.ServedViewAsync(
+            issue: Issue(3),
+            comments: Page(Comment(id: 1, login: "Alice"), Comment(id: 2, login: "bob"), Comment(id: 3)),
+            author: "ALICE"
+        );
+
+        Assert.Equal(
+            expected: ["1", "3"],
+            actual: Ids(Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(response.Comments))
+        );
+        Assert.Equal(
+            expected: new IssueCommentsSummary(Printed: 2, Matched: 2, Total: 3, Omitted: 0),
+            actual: response.CommentsSummary
+        );
+    }
+
+    [Fact]
+    public async Task BotIsMatchedAsAppAsync()
+    {
+        IReadOnlyList<IssueViewComment> comments = await this.ServedAsync(
+            issue: Issue(2),
+            comments: Page(Comment(id: 1, login: "dependabot[bot]", type: "Bot"), Comment(id: 2)),
+            author: "app/Dependabot"
+        );
+
+        IssueViewComment comment = Assert.Single(comments);
+        Assert.Equal(expected: "1", actual: comment.Id);
+        Assert.Equal(expected: "app/dependabot", actual: comment.Author);
+    }
+
+    [Fact]
+    public async Task SinceAndAuthorMustBothMatchAsync()
+    {
+        IReadOnlyList<IssueViewComment> comments = await this.ServedAsync(
+            issue: Issue(3),
+            comments: Page(
+                Comment(id: 1, createdAt: "2026-01-01T00:00:00Z"),
+                Comment(id: 2, login: "bob", createdAt: "2026-01-05T00:00:00Z"),
+                Comment(id: 3, createdAt: "2026-01-05T00:00:00Z")
+            ),
+            since: "2026-01-02T00:00:00Z",
+            author: "alice"
+        );
+
+        Assert.Equal(expected: "3", actual: Assert.Single(comments).Id);
+    }
+
+    [Fact]
+    public async Task FilterKeepsTheMostRecentHundredMatchesAsync()
+    {
+        const string next = COMMENTS_URI + "?per_page=100&page=2";
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index switch
+            {
+                0 => Responses.Json(Issue(220)),
+                1 => Responses.Json(json: Comments(start: 1, count: 100), nextLink: "<" + next + ">; rel=\"next\""),
+                2 => Responses.Json(Comments(start: 101, count: 120)),
+                _ => Unexpected(index),
+            }
+        );
+
+        IssueViewResponse response = await this.ViewAsync(upstream: upstream, author: "alice");
+
+        IReadOnlyList<IssueViewComment> comments = Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(
+            response.Comments
+        );
+        Assert.Equal(expected: "21", actual: comments[0].Id);
+        Assert.Equal(expected: "219", actual: comments[^1].Id);
+        Assert.Equal(
+            expected: new IssueCommentsSummary(Printed: 100, Matched: 110, Total: 220, Omitted: 10),
+            actual: response.CommentsSummary
+        );
+
+        static string Comments(int start, int count)
+        {
+            // Odd ids are alice's and even ids bob's, so half of the comments match
+            return Page(
+                Enumerable
+                    .Range(start: start, count: count)
+                    .Select(id => Comment(id: id, login: id % 2 == 1 ? "alice" : "bob"))
+            );
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-01-02T03:04:05Z", null)]
+    [InlineData(null, "alice")]
+    public async Task FilterReturnsCommentsWithoutTheCommentsFlagAsync(string? since, string? author)
+    {
+        IssueViewResponse response = await this.ServedViewAsync(
+            issue: Issue(1),
+            comments: Page(Comment(1)),
+            includeComments: false,
+            since: since,
+            author: author
+        );
+
+        Assert.Equal(
+            expected: "1",
+            actual: Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(response.Comments)).Id
+        );
+        Assert.Equal(
+            expected: new IssueCommentsSummary(Printed: 1, Matched: 1, Total: 1, Omitted: 0),
+            actual: response.CommentsSummary
+        );
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("2026-01-02")]
+    [InlineData("2026-01-02T03:04:05")]
+    [InlineData("2026-01-02T03:04:05+01:00")]
+    [InlineData("2026-13-02T03:04:05Z")]
+    [InlineData("yesterday")]
+    public Task MalformedSinceIsRejectedBeforeAnyRequestAsync(string since)
+    {
+        return this.AssertRejectedAsync(since: since, author: null, parameterName: "since");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("-alice")]
+    [InlineData("alice bob")]
+    [InlineData("app/")]
+    [InlineData("app/dependabot[bot]")]
+    [InlineData("dependabot[bot]")]
+    public Task MalformedAuthorIsRejectedBeforeAnyRequestAsync(string author)
+    {
+        return this.AssertRejectedAsync(since: null, author: author, parameterName: "author");
+    }
+
+    [Fact]
+    public async Task OtherAccountTypeIsPrefixedAsync()
+    {
+        IReadOnlyList<IssueViewComment> comments = await this.ServedAsync(
+            issue: Issue(1),
+            comments: Page(Comment(id: 1, login: "acme", type: "Organization"))
+        );
+
+        Assert.Equal(expected: "organization/acme", actual: Assert.Single(comments).Author);
+    }
+
+    [Theory]
+    [InlineData(10001)]
+    [InlineData(-1)]
+    public async Task CommentCountOutOfRangeIsIncompleteBeforeReadingCommentsAsync(int count)
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index == 0 ? Responses.Json(Issue(count)) : Unexpected(index)
+        );
+
+        IssueCommentsIncompleteException exception = await Assert.ThrowsAsync<IssueCommentsIncompleteException>(() =>
+            this.ViewAsync(upstream)
+        );
+
+        Assert.Equal(expected: INCOMPLETE, actual: exception.Message);
+        _ = Assert.Single(upstream.Requests);
     }
 
     [Fact]
@@ -374,18 +644,18 @@ public sealed class IssueServiceViewCommentsTests : GitHubClientTestBase
     }
 
     [Fact]
-    public async Task PullRequestIsNotFoundWithoutReadingCommentsAsync()
+    public async Task PullRequestIsReadWithItsCommentsAsync()
     {
-        using RecordingHttpMessageHandler upstream = new(index =>
-            index == 0 ? Responses.Json(Issue(comments: 1, extra: "\"pull_request\":{},")) : Unexpected(index)
+        IssueViewResponse response = await this.ServedViewAsync(
+            issue: Issue(comments: 1, extra: "\"pull_request\":{},"),
+            comments: Page(Comment(1))
         );
 
-        IssueNotFoundException exception = await Assert.ThrowsAsync<IssueNotFoundException>(() =>
-            this.ViewAsync(upstream)
+        Assert.Equal(expected: "Fingerprint input", actual: response.Title);
+        Assert.Equal(
+            expected: "1",
+            actual: Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<IssueViewComment>>(response.Comments)).Id
         );
-
-        Assert.Equal(expected: NOT_FOUND, actual: exception.Message);
-        _ = Assert.Single(upstream.Requests);
     }
 
     private static string Mutate(string source, string from, string to)

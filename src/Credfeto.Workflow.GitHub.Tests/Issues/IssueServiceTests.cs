@@ -62,6 +62,8 @@ public sealed class IssueServiceTests : GitHubClientTestBase
                 repository: REPOSITORY,
                 issue: ISSUE,
                 includeComments: false,
+                since: null,
+                author: null,
                 cancellationToken: this.CancellationToken()
             );
     }
@@ -99,6 +101,8 @@ public sealed class IssueServiceTests : GitHubClientTestBase
                     repository: repository,
                     issue: issue,
                     includeComments: false,
+                    since: null,
+                    author: null,
                     cancellationToken: this.CancellationToken()
                 )
                 .AsTask()
@@ -294,40 +298,29 @@ public sealed class IssueServiceTests : GitHubClientTestBase
     }
 
     [Fact]
-    public async Task PullRequestLinkIsNotFoundAsync()
+    public async Task PullRequestLinkIsViewedAsync()
     {
-        string json = Mutate(
-            source: FULL_ISSUE,
-            from: "\"title\":",
-            to: "\"pull_request\":{\"url\":\"https://api.github.com/repos/x/y/pulls/16\"},\"title\":"
+        IssueViewResponse response = await this.ViewJsonAsync(
+            Mutate(
+                source: FULL_ISSUE,
+                from: "\"title\":",
+                to: "\"pull_request\":{\"url\":\"https://api.github.com/repos/x/y/pulls/16\"},\"title\":"
+            )
         );
-        using RecordingHttpMessageHandler upstream = new(_ => Responses.Json(json));
 
-        IssueNotFoundException exception = await this.ViewFailsAsync<IssueNotFoundException>(upstream);
-
-        Assert.Equal(expected: NOT_FOUND, actual: exception.Message);
+        Assert.Equal(expected: REFERENCE, actual: response.Issue);
+        Assert.Equal(expected: "Add issue view", actual: response.Title);
     }
 
     [Fact]
-    public async Task EmptyPullRequestLinkIsNotFoundAsync()
+    public async Task PullRequestUrlIsViewedAsync()
     {
-        string json = Mutate(source: FULL_ISSUE, from: "\"title\":", to: "\"pull_request\":{},\"title\":");
-        using RecordingHttpMessageHandler upstream = new(_ => Responses.Json(json));
+        IssueViewResponse response = await this.ViewJsonAsync(
+            Mutate(source: FULL_ISSUE, from: "/issues/16", to: "/pull/16")
+        );
 
-        IssueNotFoundException exception = await this.ViewFailsAsync<IssueNotFoundException>(upstream);
-
-        Assert.Equal(expected: NOT_FOUND, actual: exception.Message);
-    }
-
-    [Fact]
-    public async Task PullRequestUrlIsNotFoundAsync()
-    {
-        string json = Mutate(source: FULL_ISSUE, from: "/issues/16", to: "/pull/16");
-        using RecordingHttpMessageHandler upstream = new(_ => Responses.Json(json));
-
-        IssueNotFoundException exception = await this.ViewFailsAsync<IssueNotFoundException>(upstream);
-
-        Assert.Equal(expected: NOT_FOUND, actual: exception.Message);
+        Assert.Equal(expected: REFERENCE, actual: response.Issue);
+        Assert.Equal(expected: "Add issue view", actual: response.Title);
     }
 
     [Fact]
@@ -383,6 +376,8 @@ public sealed class IssueServiceTests : GitHubClientTestBase
                     repository: REPOSITORY,
                     issue: ISSUE,
                     includeComments: false,
+                    since: null,
+                    author: null,
                     cancellationToken: cancelled.Token
                 )
                 .AsTask()

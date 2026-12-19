@@ -56,7 +56,6 @@ public sealed class ToolModeEndpointTests : TestBase
         "comment_view",
         "issue_add_sub_issue",
         "issue_block",
-        "issue_comments",
         "issue_create",
         "issue_edit",
         "issue_list",
