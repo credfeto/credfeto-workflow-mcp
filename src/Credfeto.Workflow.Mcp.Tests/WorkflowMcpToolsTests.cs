@@ -112,14 +112,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
     }
 
     [Fact]
-    public void PingReturnsPong()
-    {
-        PingResponse response = WorkflowMcpTools.Ping();
-
-        Assert.Equal(expected: "pong", actual: response.Value);
-    }
-
-    [Fact]
     public async Task PrCommentsReturnsWhatTheReaderReadAsync()
     {
         PullRequestComments expected = new(

@@ -20,21 +20,12 @@ namespace Credfeto.Workflow.Mcp;
 [McpServerToolType]
 public sealed class WorkflowMcpTools
 {
-    private const string PONG = "pong";
-
     private const string LABEL_ADD_TOOL = "label_add";
 
     private const string LABEL_REMOVE_TOOL = "label_remove";
 
     private const string PRIORITY_EDIT_DESCRIPTION =
         "The priority to give: Security, Urgent, High, Medium or Low, in any case; every other priority label is removed in the same write and a missing label is created with its standard colour. Refused when the item carries Security and another priority is asked for";
-
-    [McpServerTool(Name = "ping", Title = "Ping")]
-    [InModes(ToolModes.All | ToolModes.Issues)]
-    public static PingResponse Ping()
-    {
-        return new(PONG);
-    }
 
     [McpServerTool(Name = "auth_status", Title = "Auth status", ReadOnly = true)]
     [InModes(ToolModes.All)]

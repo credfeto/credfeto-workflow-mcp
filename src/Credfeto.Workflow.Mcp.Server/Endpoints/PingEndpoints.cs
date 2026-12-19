@@ -9,9 +9,7 @@ public static class PingEndpoints
 {
     public static void MapPingEndpoints(this IEndpointRouteBuilder app)
     {
-        // A lambda rather than a bare method group: passing a method group from another
-        // assembly crashes the built-in RouteHandlerAnalyzer with AD0001 during build.
-        _ = app.MapGet(pattern: "/ping", handler: static () => WorkflowMcpTools.Ping())
+        _ = app.MapGet(pattern: "/ping", handler: static () => new PingResponse("pong"))
             .WithName("Ping")
             .Produces<PingResponse>()
             .AllowAnonymous();

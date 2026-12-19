@@ -36,7 +36,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "label_history",
         "label_list",
         "label_remove",
-        "ping",
         "workflow_status_history",
     ];
 
@@ -56,9 +55,19 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [Fact]
     public void TheDeclaredToolsAreReadFromTheToolMethods()
     {
-        Assert.Contains(expected: "ping", collection: DeclaredToolNames.All, comparer: StringComparer.Ordinal);
         Assert.Contains(expected: "pr_view", collection: DeclaredToolNames.All, comparer: StringComparer.Ordinal);
         Assert.Contains(expected: "issue_close", collection: DeclaredToolNames.All, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void ThePingToolIsNotRegistered()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "ping", collection: names, comparer: StringComparer.Ordinal);
     }
 
     [Fact]
