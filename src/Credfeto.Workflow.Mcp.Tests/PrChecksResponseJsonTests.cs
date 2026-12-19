@@ -46,7 +46,7 @@ public sealed class PrChecksResponseJsonTests : TestBase
     }
 
     [Fact]
-    public static void AFinishedActionsCheckRunSerialisesItsWorkflowRunAndJobWhileAStatusHasNeither()
+    public static void AFinishedActionsCheckRunSerialisesItsWorkflowRunJobAppAndStatusWhileAStatusHasNone()
     {
         PrChecksResponse response = new(
             Repo: "credfeto/credfeto-workflow-mcp",
@@ -68,7 +68,9 @@ public sealed class PrChecksResponseJsonTests : TestBase
                     Reported: true,
                     Kind: PrCheckKind.CheckRun,
                     WorkflowRunId: 9876543210,
-                    JobId: 1234567890
+                    JobId: 1234567890,
+                    AppId: 15368,
+                    Status: "completed"
                 ),
                 new(
                     Name: "ci/legacy",
@@ -88,7 +90,7 @@ public sealed class PrChecksResponseJsonTests : TestBase
                 + "\",\"verdict\":\"Failed\",\"passed\":1,\"failed\":1,\"pending\":0,\"notReported\":0,\"runningCheckRuns\":0,\"checks\":["
                 + "{\"name\":\"build\",\"verdict\":\"Passed\",\"completedAt\":\""
                 + COMPLETED_AT
-                + "\",\"runId\":41,\"required\":true,\"reported\":true,\"kind\":\"CheckRun\",\"workflowRunId\":9876543210,\"jobId\":1234567890},"
+                + "\",\"runId\":41,\"required\":true,\"reported\":true,\"kind\":\"CheckRun\",\"workflowRunId\":9876543210,\"jobId\":1234567890,\"appId\":15368,\"status\":\"completed\"},"
                 + "{\"name\":\"ci/legacy\",\"verdict\":\"Failed\",\"completedAt\":\""
                 + COMPLETED_AT
                 + "\",\"runId\":42,\"required\":false,\"reported\":true,\"kind\":\"Status\"}]}",

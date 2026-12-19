@@ -317,7 +317,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "pr_checks", Title = "Pull request checks", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Judges the checks of a pull request, commit or branch head against the required checks of the branch whose rules apply, giving a passed, failed, pending or no-checks verdict with each check's outcome. A finished check's runId is its check run or status id, not a workflow run id; a finished GitHub Actions check run of the repository also gives workflowRunId, the id run_view, run_log and run_rerun take, and jobId, both left out for commit statuses and other checks"
+        "Judges the checks of a pull request, commit or branch head against the required checks of the branch whose rules apply, giving a passed, failed, pending or no-checks verdict with each check's outcome. A finished check's runId is its check run or status id, not a workflow run id; a finished GitHub Actions check run of the repository also gives workflowRunId, the id run_view, run_log and run_rerun take, and jobId, both left out for commit statuses and other checks. A reported check run also gives its appId and GitHub status (queued, in_progress, completed and so on), both left out for commit statuses, and runningCheckRuns counts every check run on the commit still going: no conclusion and a status of queued, in_progress, waiting, pending or requested"
     )]
     public static async Task<PrChecksResponse> PrChecksAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -351,31 +351,6 @@ public sealed class WorkflowMcpTools
                         or PrChecksUnreadableException
                         or ParameterValidationException
             )
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
-    [McpServerTool(Name = "commit_check_runs", Title = "Commit check runs", ReadOnly = true)]
-    [InModes(ToolModes.All)]
-    [Description(
-        "Lists every check run on a commit, all pages, as GitHub's default latest filter lists them, with each run's status, conclusion and app, and counts the runs still going: no conclusion and a status of queued, in_progress, waiting, pending or requested. Reads no branch rules and no commit statuses"
-    )]
-    public static async Task<CommitCheckRunsResponse> CommitCheckRunsAsync(
-        [Description("The repository, as owner/name")] string repo,
-        [Description("The full 40 character commit id")] string sha,
-        ICommitCheckRunsService service,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await service.ReadAsync(repository: repo, sha: sha, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception)
-            when (exception is CommitNotFoundException or PrChecksUnreadableException or ParameterValidationException)
         {
             // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
             // safe to return

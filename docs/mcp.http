@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_required_checks", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "commit_check_runs", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge_at", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_ready_at", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "release_view", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_required_checks", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge_at", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_ready_at", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "release_view", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -584,7 +584,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the commit_check_runs tool; expects every latest check run on the commit with its status, conclusion and app id, and how many are still running
+### Call the pr_checks tool for a commit with all checks; expects each check judged, each check run with its app id and GitHub status, and how many check runs are still running
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -595,10 +595,11 @@ Accept: application/json, text/event-stream
   "id": 178,
   "method": "tools/call",
   "params": {
-    "name": "commit_check_runs",
+    "name": "pr_checks",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
-      "sha": "b4cdf6ebb206db6e9ea8252af7799ad60118610c"
+      "sha": "b4cdf6ebb206db6e9ea8252af7799ad60118610c",
+      "all": true
     }
   }
 }

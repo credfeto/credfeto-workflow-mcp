@@ -163,6 +163,18 @@ public sealed class ToolModeEndpointTests : TestBase
         Assert.DoesNotContain(expected: "ping", collection: tools, comparer: StringComparer.Ordinal);
     }
 
+    // pr_checks gives each check run's app and status and the running count, so it replaced commit_check_runs
+    [Theory]
+    [InlineData(null)]
+    [InlineData("All")]
+    public async Task TheCommitCheckRunsToolIsNotListedWhilePrChecksIsAsync(string? mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        Assert.DoesNotContain(expected: "commit_check_runs", collection: tools, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "pr_checks", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
     [Fact]
     public async Task ThePingToolCannotBeCalledAsync()
     {

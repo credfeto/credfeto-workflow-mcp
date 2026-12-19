@@ -544,7 +544,7 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
             RunResult(name: "deploy", verdict: PrChecksVerdict.Failed, runId: 6),
             RunResult(name: "docs", verdict: PrChecksVerdict.Passed, runId: 4),
             RunResult(name: "format", verdict: PrChecksVerdict.Passed, runId: 5),
-            RunResult(name: "lint", verdict: PrChecksVerdict.Pending, runId: null),
+            RunResult(name: "lint", verdict: PrChecksVerdict.Pending, runId: null, status: "in_progress"),
             RunResult(name: "test", verdict: PrChecksVerdict.Failed, runId: 2),
         ];
 
@@ -576,7 +576,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
                 RunId: null,
                 Required: true,
                 Reported: true,
-                Kind: PrCheckKind.CheckRun
+                Kind: PrCheckKind.CheckRun,
+                AppId: APP_ID,
+                Status: "in_progress"
             ),
             new(
                 Name: "deploy",
@@ -682,7 +684,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
                 RunId: 1,
                 Required: true,
                 Reported: true,
-                Kind: PrCheckKind.CheckRun
+                Kind: PrCheckKind.CheckRun,
+                AppId: APP_ID,
+                Status: "completed"
             ),
             new(
                 Name: "deploy",
@@ -724,7 +728,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
                     RunId: 1,
                     Required: true,
                     Reported: true,
-                    Kind: PrCheckKind.CheckRun
+                    Kind: PrCheckKind.CheckRun,
+                    AppId: APP_ID,
+                    Status: "completed"
                 ),
                 new PrCheckResult(
                     Name: "extra",
@@ -733,7 +739,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
                     RunId: 3,
                     Required: false,
                     Reported: true,
-                    Kind: PrCheckKind.CheckRun
+                    Kind: PrCheckKind.CheckRun,
+                    AppId: OTHER_APP_ID,
+                    Status: "completed"
                 ),
             ],
             actual: response.Checks
@@ -813,7 +821,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
                 RunId: 3,
                 Required: true,
                 Reported: true,
-                Kind: PrCheckKind.CheckRun
+                Kind: PrCheckKind.CheckRun,
+                AppId: 7,
+                Status: "completed"
             ),
             actual: check
         );
@@ -873,12 +883,14 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         Assert.Equal(expected: expectedRunId, actual: check.RunId);
     }
 
+    // The status is the newest run's, so a cancelled run newer than the one still going keeps its completed status
     [Theory]
-    [InlineData(1, 2)]
-    [InlineData(2, 1)]
+    [InlineData(1, 2, "queued")]
+    [InlineData(2, 1, "completed")]
     public async Task ReadAsyncJudgesACancelledRunAsPendingWhileARunOfTheSameCheckIsGoingAsync(
         long cancelledId,
-        long runningId
+        long runningId,
+        string expectedStatus
     )
     {
         PrChecksResponse response = await this.ReadCommitAsync(
@@ -899,7 +911,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
                 RunId: null,
                 Required: true,
                 Reported: true,
-                Kind: PrCheckKind.CheckRun
+                Kind: PrCheckKind.CheckRun,
+                AppId: APP_ID,
+                Status: expectedStatus
             ),
             actual: Assert.Single(response.Checks)
         );
@@ -991,6 +1005,53 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         Assert.Equal(expected: PrChecksVerdict.Pending, actual: check.Verdict);
     }
 
+    [Fact]
+    public async Task ReadAsyncGivesTheAppAndStatusOfEveryCheckRunAndCountsThoseStillGoingAsync()
+    {
+        PrChecksResponse response = await this.ReadCommitAsync(
+            required: NothingRequired,
+            runs: Runs(
+                RunWithStatus(id: 1, name: "build", status: "queued"),
+                Run(id: 2, name: "lint", conclusion: "success", appId: OTHER_APP_ID),
+                RunWithStatus(id: 3, name: "deploy", status: "waiting")
+            ),
+            statuses: Statuses(Status(id: 4, context: "ci/legacy", state: "success")),
+            all: true
+        );
+
+        PrCheckResult[] expected =
+        [
+            RunResult(name: "build", verdict: PrChecksVerdict.Pending, runId: null, status: "queued"),
+            StatusResult(name: "ci/legacy", verdict: PrChecksVerdict.Passed, runId: 4),
+            RunResult(name: "deploy", verdict: PrChecksVerdict.Pending, runId: null, status: "waiting"),
+            Unrequired(
+                name: "lint",
+                verdict: PrChecksVerdict.Passed,
+                runId: 2,
+                completedAt: COMPLETED_AT,
+                kind: PrCheckKind.CheckRun,
+                appId: OTHER_APP_ID,
+                status: "completed"
+            ),
+        ];
+
+        Assert.Equal(expected: expected, actual: response.Checks);
+        Assert.Equal(expected: 2, actual: response.RunningCheckRuns);
+    }
+
+    [Fact]
+    public async Task ReadAsyncKeepsCheckRunStatusesOnOneLineAsync()
+    {
+        PrChecksResponse response = await this.ReadCommitAsync(
+            required: NothingRequired,
+            runs: """{"check_runs":[{"id":1,"name":"build","status":"in\u2028progress","conclusion":null,"app":{"id":15368}}]}""",
+            statuses: NO_STATUSES,
+            all: true
+        );
+
+        Assert.Equal(expected: "in progress", actual: Assert.Single(response.Checks).Status);
+    }
+
     [Theory]
     [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456", 123, 456)]
     [InlineData("https://github.com/Credfeto/Credfeto-Workflow-MCP/actions/runs/9876543210/job/1", 9876543210, 1)]
@@ -1017,7 +1078,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
                 Reported: true,
                 Kind: PrCheckKind.CheckRun,
                 WorkflowRunId: expectedWorkflowRunId,
-                JobId: expectedJobId
+                JobId: expectedJobId,
+                AppId: APP_ID,
+                Status: "completed"
             ),
             actual: Assert.Single(response.Checks)
         );
@@ -1089,7 +1152,7 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         );
 
         Assert.Equal(
-            expected: RunResult(name: "build", verdict: PrChecksVerdict.Pending, runId: null),
+            expected: RunResult(name: "build", verdict: PrChecksVerdict.Pending, runId: null, status: "in_progress"),
             actual: Assert.Single(response.Checks)
         );
     }
@@ -1108,7 +1171,7 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         );
 
         Assert.Equal(
-            expected: RunResult(name: "build", verdict: PrChecksVerdict.Pending, runId: null),
+            expected: RunResult(name: "build", verdict: PrChecksVerdict.Pending, runId: null, status: "queued"),
             actual: Assert.Single(response.Checks)
         );
     }
@@ -1370,14 +1433,22 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
             );
     }
 
-    private static PrCheckResult RunResult(string name, PrChecksVerdict verdict, long? runId)
+    // The status matches what Run gives: completed once it has any conclusion, otherwise in_progress
+    private static PrCheckResult RunResult(
+        string name,
+        PrChecksVerdict verdict,
+        long? runId,
+        string status = "completed"
+    )
     {
         return Unrequired(
             name: name,
             verdict: verdict,
             runId: runId,
             completedAt: COMPLETED_AT,
-            kind: PrCheckKind.CheckRun
+            kind: PrCheckKind.CheckRun,
+            appId: APP_ID,
+            status: status
         );
     }
 
@@ -1388,7 +1459,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
             verdict: verdict,
             runId: runId,
             completedAt: UPDATED_AT,
-            kind: PrCheckKind.Status
+            kind: PrCheckKind.Status,
+            appId: null,
+            status: null
         );
     }
 
@@ -1398,7 +1471,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         PrChecksVerdict verdict,
         long? runId,
         string completedAt,
-        PrCheckKind kind
+        PrCheckKind kind,
+        long? appId,
+        string? status
     )
     {
         return new(
@@ -1408,7 +1483,9 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
             RunId: runId,
             Required: false,
             Reported: true,
-            Kind: kind
+            Kind: kind,
+            AppId: appId,
+            Status: status
         );
     }
 
