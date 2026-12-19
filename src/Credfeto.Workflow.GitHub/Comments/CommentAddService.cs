@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
-using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Issues;
 using Credfeto.Workflow.GitHub.Json;
@@ -74,27 +73,27 @@ public sealed class CommentAddService : ICommentAddService
         CancellationToken cancellationToken
     )
     {
-        string issueNumber = number.ToString(CultureInfo.InvariantCulture);
-        IssueResponse response;
+        bool isPullRequest;
 
         try
         {
-            response = await this._restClient.GetAsync(
-                relativeUri: $"repos/{validRepository}/issues/{issueNumber}",
-                responseTypeInfo: GitHubJsonContext.Default.IssueResponse,
+            isPullRequest = await CommentOnItem.IsPullRequestAsync(
+                restClient: this._restClient,
+                validRepository: validRepository,
+                number: number,
                 cancellationToken: cancellationToken
             );
         }
-        catch (Exception exception) when (exception is GitHubInvalidResponseException or HttpRequestException)
+        catch (Exception exception) when (CommentOnItem.IsGitHubFailure(exception))
         {
             // Nothing has been sent that could create a comment, so whatever went wrong it was not posted
             return Failed(
                 outcome: CommentAddOutcome.NotPosted,
-                message: $"could not check that {validRepository}#{issueNumber} is an issue, so the comment was not posted: {GitHubHttpFailure.Describe(exception)}"
+                message: $"could not check that {validRepository}#{number.ToString(CultureInfo.InvariantCulture)} is an issue, so the comment was not posted: {GitHubHttpFailure.Describe(exception)}"
             );
         }
 
-        return IssueKind.IsPullRequest(issue: number, response: response)
+        return isPullRequest
             ? throw CommentArguments.NotAnIssue()
             : await this.CheckAndPostAsync(
                 validRepository: validRepository,
@@ -159,7 +158,7 @@ public sealed class CommentAddService : ICommentAddService
                 message: $"could not post the comment on {reference}: {GitHubHttpFailure.Describe(exception)}"
             );
         }
-        catch (Exception exception) when (exception is GitHubInvalidResponseException or HttpRequestException)
+        catch (Exception exception) when (CommentOnItem.IsGitHubFailure(exception))
         {
             // The request was sent and never retried, so GitHub may have stored the comment without the answer arriving
             return Failed(
