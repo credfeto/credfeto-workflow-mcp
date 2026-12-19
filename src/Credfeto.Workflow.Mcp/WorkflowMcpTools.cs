@@ -392,6 +392,36 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    [McpServerTool(Name = "pr_post_merge_runs", Title = "Pull request post-merge runs", ReadOnly = true)]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Judges the Actions runs a merged pull request's merge commit started on the branch it merged into, which the pull request's own checks never see. Each workflow is judged by its newest run with the same rules as pr_checks, so an older run a re-run replaced is listed as superseded and not counted. The verdict is Failed if any workflow failed, else Pending if any is still going, else Passed, or NoRuns when the merge started none. Refuses a pull request that is not merged, and more than 200 runs on the merge commit"
+    )]
+    public static async Task<PrPostMergeRunsResponse> PrPostMergeRunsAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The pull request number")] int pr,
+        IPrPostMergeRunsService service,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await service.ReadAsync(repository: repo, pullRequest: pr, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception)
+            when (exception
+                    is PullRequestNotFoundException
+                        or PullRequestNotMergedException
+                        or PrPostMergeRunsFailedException
+                        or ParameterValidationException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "pr_checks_wait", Title = "Wait for pull request checks", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(

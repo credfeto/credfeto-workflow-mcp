@@ -798,6 +798,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void PrPostMergeRunsServiceShouldBeRegistered()
+    {
+        this.RequireService<IPrPostMergeRunsService>();
+    }
+
+    [Fact]
+    public void PrPostMergeRunsServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IPrPostMergeRunsService, PrPostMergeRunsService>();
+    }
+
+    [Fact]
     public void PrChecksWaitServiceShouldBeRegistered()
     {
         this.RequireService<IPrChecksWaitService>();

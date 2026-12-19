@@ -956,6 +956,24 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
+### REST: a pull request's merged flag, merge commit and base branch (pr_post_merge_runs)
+# merged must be true or false; false is refused as not merged. merge_commit_sha must be 40 hex characters and
+# base.ref a valid branch name. A 404 means the pull request is missing.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/pulls/184
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: the workflow runs on a merged pull request's merge commit and base branch (pr_post_merge_runs)
+# Filtered by head_sha=<merge sha> and branch=<base branch>, with the name URL-encoded. When total_count is over 100,
+# page=2 is read too; over 200 is refused. Every run returned must match both filters.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/actions/runs?head_sha=b4cdf6ebb206db6e9ea8252af7799ad60118610c&branch=main&per_page=100
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
 ### REST: a repository's workflows, to find the one given by file name or name (run_list)
 # Follow the Link header's rel="next" URL until there is none. A workflow is matched by the file name at the end
 # of its path first, then by its name; a disabled workflow is still listed, so its runs can be read.

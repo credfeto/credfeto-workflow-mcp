@@ -159,6 +159,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("issue_plan_approval")]
     [InlineData("pr_checks")]
     [InlineData("pr_checks_wait")]
+    [InlineData("pr_post_merge_runs")]
     [InlineData("pr_status")]
     [InlineData("pr_ready_at")]
     [InlineData("pr_auto_merge_at")]
@@ -194,6 +195,15 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             actualString: schema.GetProperty("properties").GetProperty("fields").GetProperty("type").GetRawText(),
             comparisonType: StringComparison.Ordinal
         );
+    }
+
+    [Fact]
+    public void PrPostMergeRunsTakesRepoAndPr()
+    {
+        JsonElement schema = this.GetTool("pr_post_merge_runs").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
     }
 
     [Fact]
@@ -1261,6 +1271,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IBodyCheckService>()
             .AddMockedService<IPrChecksService>()
             .AddMockedService<ICommitCheckRunsService>()
+            .AddMockedService<IPrPostMergeRunsService>()
             .AddMockedService<IPrChecksWaitService>()
             .AddMockedService<IClosingIssueLabelsService>()
             .AddMockedService<IWorkflowStatusCheckService>()
