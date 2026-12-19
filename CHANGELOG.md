@@ -18,7 +18,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - issue_edit/pr_edit assign allowlisted callers with the board token on public repositories - #225
 - issue_plan_approval MCP tool reports whether a trusted human approved the latest plan - #211
 - pr_checks and pr_checks_wait return the workflow run id and job id of Actions check runs
-- pr_post_merge_runs MCP tool (placeholder, #208)
+- pr_post_merge_runs MCP tool judges the Actions runs on a merged pull request's merge commit - #208
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
