@@ -11,5 +11,6 @@ internal sealed record CheckRunResponse(
     [property: JsonPropertyName("status")] string? Status,
     [property: JsonPropertyName("conclusion")] string? Conclusion,
     [property: JsonPropertyName("completed_at")] string? CompletedAt,
-    [property: JsonPropertyName("app")] CheckRunApp? App
+    [property: JsonPropertyName("app")] CheckRunApp? App,
+    [property: JsonPropertyName("details_url")] string? DetailsUrl
 );

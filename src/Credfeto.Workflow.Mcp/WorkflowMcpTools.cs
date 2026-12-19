@@ -326,7 +326,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "pr_checks", Title = "Pull request checks", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Judges the checks of a pull request, commit or branch head against the required checks of the branch whose rules apply, giving a passed, failed, pending or no-checks verdict with each check's outcome"
+        "Judges the checks of a pull request, commit or branch head against the required checks of the branch whose rules apply, giving a passed, failed, pending or no-checks verdict with each check's outcome. A finished check's runId is its check run or status id, not a workflow run id; a finished GitHub Actions check run of the repository also gives workflowRunId, the id run_view, run_log and run_rerun take, and jobId, both left out for commit statuses and other checks"
     )]
     public static async Task<PrChecksResponse> PrChecksAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -395,7 +395,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "pr_checks_wait", Title = "Wait for pull request checks", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Waits up to timeoutMinutes for the checks of a pull request, commit or branch head, judged as pr_checks does: a failure is reported at once, a pass only once the next read of the same head passes too, and checks still pending or not yet reported at the limit are returned as pending or no-checks so the caller can call again"
+        "Waits up to timeoutMinutes for the checks of a pull request, commit or branch head, judged as pr_checks does: a failure is reported at once, a pass only once the next read of the same head passes too, and checks still pending or not yet reported at the limit are returned as pending or no-checks so the caller can call again. Each check in lastRead has the runId, workflowRunId and jobId pr_checks gives; workflowRunId, not runId, is the id run_view, run_log and run_rerun take"
     )]
     public static async Task<PrChecksWaitResponse> PrChecksWaitAsync(
         [Description("The repository, as owner/name")] string repo,

@@ -17,6 +17,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Issue, PR and fork PR creation now create and link a missing Workflow project via the board token
 - issue_edit/pr_edit assign allowlisted callers with the board token on public repositories - #225
 - issue_plan_approval MCP tool reports whether a trusted human approved the latest plan - #211
+- pr_checks and pr_checks_wait return the workflow run id and job id of Actions check runs
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199

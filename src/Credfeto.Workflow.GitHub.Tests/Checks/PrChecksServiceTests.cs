@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
@@ -30,6 +31,7 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
     private const string REPOSITORY_JSON = """{"full_name":"credfeto/credfeto-workflow-mcp","default_branch":"main"}""";
     private const string NO_RUNS = """{"check_runs":[]}""";
     private const string NO_STATUSES = """{"statuses":[]}""";
+    private const string ACTIONS_JOB_URL = "https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456";
 
     private static readonly IReadOnlyList<RequiredCheck> NothingRequired = [];
 
@@ -989,6 +991,144 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         Assert.Equal(expected: PrChecksVerdict.Pending, actual: check.Verdict);
     }
 
+    [Theory]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456", 123, 456)]
+    [InlineData("https://github.com/Credfeto/Credfeto-Workflow-MCP/actions/runs/9876543210/job/1", 9876543210, 1)]
+    public async Task ReadAsyncGivesTheWorkflowRunAndJobOfAFinishedActionsCheckRunOfTheRepositoryAsync(
+        string detailsUrl,
+        long expectedWorkflowRunId,
+        long expectedJobId
+    )
+    {
+        PrChecksResponse response = await this.ReadCommitAsync(
+            required: NothingRequired,
+            runs: Runs(Run(id: 7, name: "build", conclusion: "failure", detailsUrl: detailsUrl)),
+            statuses: NO_STATUSES,
+            all: false
+        );
+
+        Assert.Equal(
+            expected: new(
+                Name: "build",
+                Verdict: PrChecksVerdict.Failed,
+                CompletedAt: COMPLETED_AT,
+                RunId: 7,
+                Required: false,
+                Reported: true,
+                Kind: PrCheckKind.CheckRun,
+                WorkflowRunId: expectedWorkflowRunId,
+                JobId: expectedJobId
+            ),
+            actual: Assert.Single(response.Checks)
+        );
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("http://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456")]
+    [InlineData("https://example.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456")]
+    [InlineData("https://github.com.example.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456")]
+    [InlineData(" https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456")]
+    [InlineData("https://github.com/credfeto/other-repository/actions/runs/123/job/456")]
+    [InlineData("https://github.com/someone-else/credfeto-workflow-mcp/actions/runs/123/job/456")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp-fork/actions/runs/123/job/456")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456/summary")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456?pr=80")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/456\n")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/attempts/2/job/456")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/0/job/456")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/0")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/-123/job/456")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/99999999999999999999/job/456")]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/actions/runs/123/job/99999999999999999999")]
+    [InlineData("https://ci.example.com/builds/123")]
+    public async Task ReadAsyncGivesNoWorkflowRunOrJobForAFinishedCheckRunThatIsNotAnActionsJobOfTheRepositoryAsync(
+        string? detailsUrl
+    )
+    {
+        PrChecksResponse response = await this.ReadCommitAsync(
+            required: NothingRequired,
+            runs: Runs(Run(id: 7, name: "build", conclusion: "failure", detailsUrl: detailsUrl)),
+            statuses: NO_STATUSES,
+            all: false
+        );
+
+        Assert.Equal(
+            expected: RunResult(name: "build", verdict: PrChecksVerdict.Failed, runId: 7),
+            actual: Assert.Single(response.Checks)
+        );
+    }
+
+    [Fact]
+    public async Task ReadAsyncGivesNoWorkflowRunOrJobForACheckRunWithNoDetailsLinkAsync()
+    {
+        PrChecksResponse response = await this.ReadCommitAsync(
+            required: NothingRequired,
+            runs: Runs(Run(id: 7, name: "build", conclusion: "success")),
+            statuses: NO_STATUSES,
+            all: false
+        );
+
+        Assert.Equal(
+            expected: RunResult(name: "build", verdict: PrChecksVerdict.Passed, runId: 7),
+            actual: Assert.Single(response.Checks)
+        );
+    }
+
+    [Fact]
+    public async Task ReadAsyncGivesNoWorkflowRunOrJobForAnActionsCheckRunStillRunningAsync()
+    {
+        PrChecksResponse response = await this.ReadCommitAsync(
+            required: NothingRequired,
+            runs: Runs(Run(id: 7, name: "build", conclusion: null, detailsUrl: ACTIONS_JOB_URL)),
+            statuses: NO_STATUSES,
+            all: false
+        );
+
+        Assert.Equal(
+            expected: RunResult(name: "build", verdict: PrChecksVerdict.Pending, runId: null),
+            actual: Assert.Single(response.Checks)
+        );
+    }
+
+    [Fact]
+    public async Task ReadAsyncGivesNoWorkflowRunOrJobForACancelledActionsCheckRunWhileARunOfTheSameCheckIsGoingAsync()
+    {
+        PrChecksResponse response = await this.ReadCommitAsync(
+            required: NothingRequired,
+            runs: Runs(
+                Run(id: 1, name: "build", conclusion: "cancelled", detailsUrl: ACTIONS_JOB_URL),
+                RunWithStatus(id: 2, name: "build", status: "queued")
+            ),
+            statuses: NO_STATUSES,
+            all: false
+        );
+
+        Assert.Equal(
+            expected: RunResult(name: "build", verdict: PrChecksVerdict.Pending, runId: null),
+            actual: Assert.Single(response.Checks)
+        );
+    }
+
+    [Fact]
+    public async Task ReadAsyncGivesNoWorkflowRunOrJobForACommitStatusAsync()
+    {
+        PrChecksResponse response = await this.ReadCommitAsync(
+            required: NothingRequired,
+            runs: NO_RUNS,
+            statuses: Statuses(Status(id: 7, context: "ci/legacy", state: "failure")),
+            all: false
+        );
+
+        Assert.Equal(
+            expected: StatusResult(name: "ci/legacy", verdict: PrChecksVerdict.Failed, runId: 7),
+            actual: Assert.Single(response.Checks)
+        );
+    }
+
     [Fact]
     public async Task ReadAsyncReadsEveryPageOfCheckRunsAsync()
     {
@@ -1213,11 +1353,21 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         return "{\"statuses\":[" + string.Join(separator: ',', value: statuses) + "]}";
     }
 
-    private static string Run(long id, string name, string? conclusion, long appId = APP_ID)
+    // The details link is given verbatim, or left out when null
+    private static string Run(long id, string name, string? conclusion, long appId = APP_ID, string? detailsUrl = null)
     {
-        return conclusion is null
+        string run = conclusion is null
             ? $$$"""{"id":{{{id}}},"name":"{{{name}}}","status":"in_progress","conclusion":null,"completed_at":null,"app":{"id":{{{appId}}} }}"""
             : $$$"""{"id":{{{id}}},"name":"{{{name}}}","status":"completed","conclusion":"{{{conclusion}}}","completed_at":"{{{COMPLETED_AT}}}","app":{"id":{{{appId}}} }}""";
+
+        return detailsUrl is null
+            ? run
+            : string.Concat(
+                str0: run[..^1],
+                str1: ",\"details_url\":\"",
+                str2: JsonEncodedText.Encode(detailsUrl).ToString(),
+                str3: "\"}"
+            );
     }
 
     private static PrCheckResult RunResult(string name, PrChecksVerdict verdict, long? runId)

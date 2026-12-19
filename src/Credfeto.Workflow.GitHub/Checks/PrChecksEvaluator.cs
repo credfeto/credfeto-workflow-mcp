@@ -36,7 +36,7 @@ internal static class PrChecksEvaluator
         IReadOnlyList<PrCheckResult> checks =
         [
             .. Requirements(required: required, latest: latest, all: all)
-                .Select(requirement => Judge(requirement: requirement, latest: latest))
+                .Select(requirement => Judge(requirement: requirement, latest: latest, repository: repository))
                 .OrderBy(keySelector: check => check.Name, comparer: StringComparer.Ordinal),
         ];
 
@@ -99,7 +99,8 @@ internal static class PrChecksEvaluator
             Conclusion: run.Conclusion,
             Verdict: RunVerdict(run.Conclusion),
             CompletedAt: run.CompletedAt,
-            IsRunning: IsRunning(run)
+            IsRunning: IsRunning(run),
+            DetailsUrl: run.DetailsUrl
         );
     }
 
@@ -118,7 +119,8 @@ internal static class PrChecksEvaluator
             Conclusion: null,
             Verdict: StatusVerdict(status.State),
             CompletedAt: status.UpdatedAt,
-            IsRunning: false
+            IsRunning: false,
+            DetailsUrl: null
         );
     }
 
@@ -223,7 +225,7 @@ internal static class PrChecksEvaluator
         return new(Check: new(Name: name, AppId: null), Required: false);
     }
 
-    private static PrCheckResult Judge(Requirement requirement, IReadOnlyList<PrCheckEntry> latest)
+    private static PrCheckResult Judge(Requirement requirement, IReadOnlyList<PrCheckEntry> latest, string repository)
     {
         RequiredCheck check = requirement.Check;
         string baseName = UpstreamText.ReplaceLineBreaking(check.Name);
@@ -248,8 +250,9 @@ internal static class PrChecksEvaluator
             );
         }
 
-        // A check still running has no outcome yet, so it keeps no completion time or run id
+        // A check still running has no outcome yet, so it keeps no completion time, run id or workflow job
         bool finished = worst.Verdict != PrChecksVerdict.Pending;
+        ActionsJob? job = finished ? ActionsJobUrl.Parse(detailsUrl: worst.DetailsUrl, repository: repository) : null;
 
         return new(
             Name: name,
@@ -258,7 +261,9 @@ internal static class PrChecksEvaluator
             RunId: finished ? worst.Id : null,
             Required: requirement.Required,
             Reported: true,
-            Kind: worst.IsStatus ? PrCheckKind.Status : PrCheckKind.CheckRun
+            Kind: worst.IsStatus ? PrCheckKind.Status : PrCheckKind.CheckRun,
+            WorkflowRunId: job?.WorkflowRunId,
+            JobId: job?.JobId
         );
     }
 
