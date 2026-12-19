@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -14,20 +13,18 @@ using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Json;
 using Credfeto.Workflow.GitHub.Runs;
+using Credfeto.Workflow.GitHub.Validation;
 
 namespace Credfeto.Workflow.GitHub.PullRequests;
 
 public sealed class PrPostMergeRunsService : IPrPostMergeRunsService
 {
-    private const int COMMIT_SHA_LENGTH = 40;
     private const int PAGE_SIZE = 100;
 
     // Two pages hold every run a merge starts; more than that is refused rather than judged on a partial read
     private const int MAX_RUNS = 200;
 
     private const string STATUS_SUPERSEDED = "superseded";
-
-    private static readonly SearchValues<char> LowerHexDigits = SearchValues.Create("0123456789abcdef");
 
     private readonly IGitHubRestClient _restClient;
 
@@ -122,32 +119,18 @@ public sealed class PrPostMergeRunsService : IPrPostMergeRunsService
         };
     }
 
-    // GitHub reports commit ids in lower case, so anything else is a response this service cannot trust
     private static string ValidMergeSha(string? sha)
     {
-        return sha is { Length: COMMIT_SHA_LENGTH } && !sha.AsSpan().ContainsAnyExcept(LowerHexDigits)
-            ? sha
-            : throw new GitHubInvalidResponseException("GitHub returned an invalid merge commit");
+        return GitHubResponseValues.CommitSha(sha: sha, invalidMessage: "GitHub returned an invalid merge commit");
     }
 
     private static string ValidBaseBranch(string? branch)
     {
-        if (string.IsNullOrEmpty(branch))
-        {
-            throw new GitHubInvalidResponseException("GitHub returned no branch the pull request merged into");
-        }
-
-        try
-        {
-            return GitHubNames.Branch(value: branch, parameterName: nameof(branch));
-        }
-        catch (ParameterValidationException exception)
-        {
-            throw new GitHubInvalidResponseException(
-                message: "GitHub returned an invalid branch the pull request merged into",
-                innerException: exception
-            );
-        }
+        return GitHubResponseValues.Branch(
+            branch: branch,
+            missingMessage: "GitHub returned no branch the pull request merged into",
+            invalidMessage: "GitHub returned an invalid branch the pull request merged into"
+        );
     }
 
     private async ValueTask<IReadOnlyList<PostMergeRun>> ReadRunsAsync(

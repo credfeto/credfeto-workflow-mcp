@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
@@ -13,15 +12,12 @@ using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Models;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Json;
+using Credfeto.Workflow.GitHub.Validation;
 
 namespace Credfeto.Workflow.GitHub.Checks;
 
 public sealed class PrChecksService : IPrChecksService
 {
-    private const int COMMIT_SHA_LENGTH = 40;
-
-    private static readonly SearchValues<char> LowerHexDigits = SearchValues.Create("0123456789abcdef");
-
     private readonly IRequiredChecksReader _requiredChecksReader;
     private readonly IGitHubRestClient _restClient;
 
@@ -247,32 +243,18 @@ public sealed class PrChecksService : IPrChecksService
         return new(Sha: ValidHead(info.Sha), RulesBranch: branch);
     }
 
-    // GitHub reports commit ids in lower case, so anything else is a response this service cannot trust
     private static string ValidHead(string? sha)
     {
-        return sha is { Length: COMMIT_SHA_LENGTH } && !sha.AsSpan().ContainsAnyExcept(LowerHexDigits)
-            ? sha
-            : throw new GitHubInvalidResponseException("GitHub returned an invalid head commit");
+        return GitHubResponseValues.CommitSha(sha: sha, invalidMessage: "GitHub returned an invalid head commit");
     }
 
     private static string ValidRulesBranch(string? branch)
     {
-        if (string.IsNullOrEmpty(branch))
-        {
-            throw new GitHubInvalidResponseException("GitHub returned no branch to read the required checks of");
-        }
-
-        try
-        {
-            return GitHubNames.Branch(value: branch, parameterName: nameof(branch));
-        }
-        catch (ParameterValidationException exception)
-        {
-            throw new GitHubInvalidResponseException(
-                message: "GitHub returned an invalid branch to read the required checks of",
-                innerException: exception
-            );
-        }
+        return GitHubResponseValues.Branch(
+            branch: branch,
+            missingMessage: "GitHub returned no branch to read the required checks of",
+            invalidMessage: "GitHub returned an invalid branch to read the required checks of"
+        );
     }
 
     private async ValueTask<IReadOnlyList<CheckRunResponse?>> ReadCheckRunsAsync(
