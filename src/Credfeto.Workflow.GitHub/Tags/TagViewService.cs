@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -9,6 +8,7 @@ using Credfeto.Workflow.GitHub.Interfaces;
 using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Json;
+using Credfeto.Workflow.GitHub.Validation;
 
 namespace Credfeto.Workflow.GitHub.Tags;
 
@@ -17,11 +17,6 @@ public sealed class TagViewService : ITagViewService
     private const string TAG_REF_PREFIX = "refs/tags/";
     private const string COMMIT_TYPE = "commit";
     private const string TAG_TYPE = "tag";
-    private const int SHA_LENGTH = 40;
-
-    // GitHub always names an object by its lower-case SHA, so anything else is not a SHA GitHub would return
-    private static readonly SearchValues<char> LowerHexDigits = SearchValues.Create("0123456789abcdef");
-
     private readonly IGitHubRestClient _restClient;
 
     public TagViewService(IGitHubRestClient restClient)
@@ -166,14 +161,9 @@ public sealed class TagViewService : ITagViewService
 
     private static GitTarget ValidTarget(GitObjectResponse? target)
     {
-        return target is { Type: { Length: > 0 } type, Sha: { } sha } && IsSha(sha)
+        return target is { Type: { Length: > 0 } type, Sha: { } sha } && GitHubResponseValues.IsCommitSha(sha)
             ? new(Type: type, Sha: sha)
             : throw new GitHubInvalidResponseException("GitHub returned a git object without a type or a valid SHA");
-    }
-
-    private static bool IsSha(string value)
-    {
-        return value.Length == SHA_LENGTH && !value.AsSpan().ContainsAnyExcept(LowerHexDigits);
     }
 
     private static TagViewResponse PointsToCommit(GitTarget target, TagType type, string repository, string tag)
