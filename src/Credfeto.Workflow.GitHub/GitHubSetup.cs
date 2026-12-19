@@ -184,7 +184,6 @@ public static class GitHubSetup
     private static IServiceCollection AddRepositoryContentServices(this IServiceCollection services)
     {
         return services
-            .AddSingleton<IRepoSearchService, RepoSearchService>()
             .AddSingleton<IRepoViewService, RepoViewService>()
             .AddSingleton<IRepoForkService, RepoForkService>()
             .AddSingleton<IRepoSyncService, RepoSyncService>()

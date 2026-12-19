@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare","closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare","closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list","repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2081,7 +2081,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the repo_search tool with the defaults; expects the owner, up to 30 non-archived repositories with repository, visibility, status and defaultBranch sorted by name, and truncated
+### Call the repo_list tool with text; expects only the non-archived repositories whose name or description contains every word, in any case, sorted by name
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2092,15 +2092,15 @@ Accept: application/json, text/event-stream
   "id": 64,
   "method": "tools/call",
   "params": {
-    "name": "repo_search",
+    "name": "repo_list",
     "arguments": {
       "owner": "credfeto",
-      "text": "workflow"
+      "text": "workflow mcp"
     }
   }
 }
 
-### Call the repo_search tool including archived repositories; expects archived repositories to be listed with status "archived"
+### Call the repo_list tool with text holding no letter or digit; expects a tool error naming the "text" parameter and makes no GitHub call
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2111,30 +2111,10 @@ Accept: application/json, text/event-stream
   "id": 65,
   "method": "tools/call",
   "params": {
-    "name": "repo_search",
+    "name": "repo_list",
     "arguments": {
       "owner": "credfeto",
-      "text": "workflow",
-      "includeArchived": true
-    }
-  }
-}
-
-### Call the repo_search tool with an invalid owner; expects a tool error naming the "owner" parameter
-POST {{baseUrl}}/mcp
-Authorization: Bearer {{token}}
-Content-Type: application/json
-Accept: application/json, text/event-stream
-
-{
-  "jsonrpc": "2.0",
-  "id": 66,
-  "method": "tools/call",
-  "params": {
-    "name": "repo_search",
-    "arguments": {
-      "owner": "credfeto/name",
-      "text": "workflow"
+      "text": "!!!"
     }
   }
 }

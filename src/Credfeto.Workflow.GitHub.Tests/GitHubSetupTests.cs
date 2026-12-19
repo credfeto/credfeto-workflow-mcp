@@ -510,18 +510,6 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void RepoSearchServiceShouldBeRegistered()
-    {
-        this.RequireService<IRepoSearchService>();
-    }
-
-    [Fact]
-    public void RepoSearchServiceShouldBeOfCorrectType()
-    {
-        this.RequireServiceInCollectionFor<IRepoSearchService, RepoSearchService>();
-    }
-
-    [Fact]
     public void RepoFileServiceShouldBeRegistered()
     {
         this.RequireService<IRepoFileService>();

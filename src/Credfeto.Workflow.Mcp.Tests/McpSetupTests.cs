@@ -56,7 +56,6 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IIssueSearchService>()
             .AddMockedService<IPrSearchService>()
             .AddMockedService<ICodeSearchService>()
-            .AddMockedService<IRepoSearchService>()
             .AddMockedService<IRepoFileService>()
             .AddMockedService<ITagViewService>()
             .AddMockedService<IReleaseService>()

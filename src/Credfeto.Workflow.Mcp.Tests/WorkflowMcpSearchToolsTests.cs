@@ -18,19 +18,16 @@ namespace Credfeto.Workflow.Mcp.Tests;
 public sealed class WorkflowMcpSearchToolsTests : TestBase
 {
     private const string REPOSITORY = "credfeto/credfeto-workflow-mcp";
-    private const string OWNER = "credfeto";
     private const string SEARCH_TEXT = "search";
     private const int DEFAULT_LIMIT = 30;
 
     private readonly ICodeSearchService _codeSearchService;
     private readonly IPrSearchService _prSearchService;
-    private readonly IRepoSearchService _repoSearchService;
 
     public WorkflowMcpSearchToolsTests()
     {
         this._prSearchService = GetSubstitute<IPrSearchService>();
         this._codeSearchService = GetSubstitute<ICodeSearchService>();
-        this._repoSearchService = GetSubstitute<IRepoSearchService>();
     }
 
     private static IReadOnlyList<Exception> CommonFailures()
@@ -222,80 +219,6 @@ public sealed class WorkflowMcpSearchToolsTests : TestBase
         Assert.Same(expected: failure, actual: exception);
     }
 
-    [Fact]
-    public async Task RepoSearchExcludesArchivedWithTheDefaultLimitWhenNeitherIsGivenAsync()
-    {
-        RepoSearchResult expected = RepoResult();
-        this._repoSearchService.SearchAsync(
-                owner: OWNER,
-                text: SEARCH_TEXT,
-                includeArchived: false,
-                limit: DEFAULT_LIMIT,
-                cancellationToken: Arg.Any<CancellationToken>()
-            )
-            .Returns(expected);
-
-        RepoSearchResult actual = await this.RepoSearchAsync();
-
-        Assert.Same(expected: expected, actual: actual);
-    }
-
-    [Fact]
-    public async Task RepoSearchPassesTheGivenArchivedAndLimitAsync()
-    {
-        RepoSearchResult expected = RepoResult();
-        this._repoSearchService.SearchAsync(
-                owner: OWNER,
-                text: SEARCH_TEXT,
-                includeArchived: true,
-                limit: 5,
-                cancellationToken: Arg.Any<CancellationToken>()
-            )
-            .Returns(expected);
-
-        RepoSearchResult actual = await WorkflowMcpTools.RepoSearchAsync(
-            owner: OWNER,
-            text: SEARCH_TEXT,
-            service: this._repoSearchService,
-            includeArchived: true,
-            limit: 5,
-            cancellationToken: this.CancellationToken()
-        );
-
-        Assert.Same(expected: expected, actual: actual);
-    }
-
-    [Fact]
-    public async Task RepoSearchFailuresAreReportedToTheCallerAsync()
-    {
-        IReadOnlyList<Exception> failures =
-        [
-            .. CommonFailures(),
-            new RepoSearchFailedException("could not search the repositories of " + OWNER),
-            new OwnerNotFoundException("the owner " + OWNER + " was not found, or the caller cannot search it"),
-        ];
-
-        foreach (Exception failure in failures)
-        {
-            this.RepoSearchFailsWith(failure);
-
-            await AssertReportedAsync(failure: failure, search: this.RepoSearchAsync);
-        }
-    }
-
-    [Fact]
-    public async Task RepoSearchOtherFailuresAreNotReportedToTheCallerAsync()
-    {
-        GitHubInvalidResponseException failure = new("upstream detail");
-        this.RepoSearchFailsWith(failure);
-
-        GitHubInvalidResponseException exception = await Assert.ThrowsAsync<GitHubInvalidResponseException>(
-            this.RepoSearchAsync
-        );
-
-        Assert.Same(expected: failure, actual: exception);
-    }
-
     private static PrSearchResult PrResult()
     {
         return new(
@@ -310,23 +233,6 @@ public sealed class WorkflowMcpSearchToolsTests : TestBase
         return new(
             Repository: REPOSITORY,
             Files: [new CodeSearchEntry(Path: "README.md", Matches: 2)],
-            Truncated: false
-        );
-    }
-
-    private static RepoSearchResult RepoResult()
-    {
-        return new(
-            Owner: OWNER,
-            Repositories:
-            [
-                new RepoSearchEntry(
-                    Repository: REPOSITORY,
-                    Visibility: "PUBLIC",
-                    Status: "active",
-                    DefaultBranch: "main"
-                ),
-            ],
             Truncated: false
         );
     }
@@ -354,18 +260,6 @@ public sealed class WorkflowMcpSearchToolsTests : TestBase
             .ThrowsAsync(failure);
     }
 
-    private void RepoSearchFailsWith(Exception failure)
-    {
-        this._repoSearchService.SearchAsync(
-                owner: OWNER,
-                text: SEARCH_TEXT,
-                includeArchived: false,
-                limit: DEFAULT_LIMIT,
-                cancellationToken: Arg.Any<CancellationToken>()
-            )
-            .ThrowsAsync(failure);
-    }
-
     private Task<PrSearchResult> PrSearchAsync()
     {
         return WorkflowMcpTools.PrSearchAsync(
@@ -382,16 +276,6 @@ public sealed class WorkflowMcpSearchToolsTests : TestBase
             repo: REPOSITORY,
             text: SEARCH_TEXT,
             service: this._codeSearchService,
-            cancellationToken: this.CancellationToken()
-        );
-    }
-
-    private Task<RepoSearchResult> RepoSearchAsync()
-    {
-        return WorkflowMcpTools.RepoSearchAsync(
-            owner: OWNER,
-            text: SEARCH_TEXT,
-            service: this._repoSearchService,
             cancellationToken: this.CancellationToken()
         );
     }

@@ -676,44 +676,6 @@ public sealed class WorkflowMcpTools
         }
     }
 
-    [McpServerTool(Name = "repo_search", Title = "Repository search", ReadOnly = true)]
-    [InModes(ToolModes.All)]
-    [Description(
-        "Searches the names and descriptions of an owner's repositories for text, returning the name, visibility, status and default branch of each match, sorted by name; truncated is true when more matches exist than the limit"
-    )]
-    public static async Task<RepoSearchResult> RepoSearchAsync(
-        [Description("The user or organisation that owns the repositories")] string owner,
-        [Description("The words to search for in repository names and descriptions")] string text,
-        IRepoSearchService service,
-        [Description("Whether to include archived repositories; false when not given")] bool includeArchived = false,
-        [Description("The most matches to return, from 1 to 100")] int limit = IssueSearchQuery.DEFAULT_LIMIT,
-        CancellationToken cancellationToken = default
-    )
-    {
-        try
-        {
-            return await service.SearchAsync(
-                owner: owner,
-                text: text,
-                includeArchived: includeArchived,
-                limit: limit,
-                cancellationToken: cancellationToken
-            );
-        }
-        catch (Exception exception)
-            when (exception
-                    is IssueSearchRefusedException
-                        or RepoSearchFailedException
-                        or OwnerNotFoundException
-                        or ParameterValidationException
-            )
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
     [McpServerTool(Name = "repo_file", Title = "Repository file", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
@@ -833,12 +795,16 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "repo_list", Title = "Repository list", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Lists the repositories an owner owns, excluding archived ones unless asked, with each repository's visibility, archived flag and default branch, sorted by name; more than 1000 repositories is refused rather than listed in part"
+        "Lists the repositories an owner owns, excluding archived ones unless asked and, when text is given, only those whose name or description contains every word of it, with each repository's visibility, archived flag and default branch, sorted by name; more than 1000 repositories is refused rather than listed in part"
     )]
     public static async Task<RepositoryListResponse> RepoListAsync(
         [Description("The user or organisation that owns the repositories")] string owner,
         IRepositoryListService service,
         [Description("Whether to include archived repositories; false when not given")] bool includeArchived = false,
+        [Description(
+            "The words a repository's name or description must all contain, in any case; every repository when not given"
+        )]
+            string? text = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -847,12 +813,14 @@ public sealed class WorkflowMcpTools
             return await service.ListAsync(
                 owner: owner,
                 includeArchived: includeArchived,
+                text: text,
                 cancellationToken: cancellationToken
             );
         }
         catch (Exception exception)
             when (exception
-                    is OwnerNotFoundException
+                    is IssueSearchRefusedException
+                        or OwnerNotFoundException
                         or RepositoryListFailedException
                         or RepositoryListRefusedException
                         or ParameterValidationException

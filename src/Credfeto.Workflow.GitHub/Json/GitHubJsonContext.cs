@@ -136,7 +136,6 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(IssueSearchResponse))]
 [JsonSerializable(typeof(PrSearchResponse))]
 [JsonSerializable(typeof(CodeSearchResponse))]
-[JsonSerializable(typeof(RepoSearchResponse))]
 [JsonSerializable(typeof(RepoContentResponse))]
 [JsonSerializable(typeof(LabelTimelineEventResponse[]))]
 [JsonSerializable(typeof(LabelHistoryEventResponse[]))]

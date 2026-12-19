@@ -10,6 +10,7 @@ using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Json;
 using Credfeto.Workflow.GitHub.PullRequests;
+using Credfeto.Workflow.GitHub.Search;
 
 namespace Credfeto.Workflow.GitHub.Repositories;
 
@@ -24,7 +25,7 @@ public sealed class RepositoryListService : IRepositoryListService
     // repositoryOwner resolves both users and organisations, and ownerAffiliations keeps it to the owner's own
     // repositories, as gh repo list does
     private const string REPOSITORIES_QUERY =
-        "query($o:String!,$c:String,$a:Boolean){repositoryOwner(login:$o){repositories(first:100,after:$c,isArchived:$a,ownerAffiliations:[OWNER],orderBy:{field:NAME,direction:ASC}){totalCount pageInfo{hasNextPage endCursor} nodes{nameWithOwner visibility isArchived defaultBranchRef{name}}}}}";
+        "query($o:String!,$c:String,$a:Boolean){repositoryOwner(login:$o){repositories(first:100,after:$c,isArchived:$a,ownerAffiliations:[OWNER],orderBy:{field:NAME,direction:ASC}){totalCount pageInfo{hasNextPage endCursor} nodes{nameWithOwner description visibility isArchived defaultBranchRef{name}}}}}";
 
     private readonly IGitHubGraphQlClient _graphQlClient;
 
@@ -36,14 +37,19 @@ public sealed class RepositoryListService : IRepositoryListService
     public ValueTask<RepositoryListResponse> ListAsync(
         string owner,
         bool includeArchived,
+        string? text,
         CancellationToken cancellationToken
     )
     {
         string validOwner = GitHubNames.Owner(value: owner, parameterName: nameof(owner));
+        IReadOnlyList<string> words = text is null
+            ? []
+            : IssueSearchText.Words(text: text, parameterName: nameof(text)).Split(' ');
 
         return this.ReadAsync(
             validOwner: validOwner,
             archived: includeArchived ? null : false,
+            words: words,
             cancellationToken: cancellationToken
         );
     }
@@ -51,6 +57,7 @@ public sealed class RepositoryListService : IRepositoryListService
     private async ValueTask<RepositoryListResponse> ReadAsync(
         string validOwner,
         bool? archived,
+        IReadOnlyList<string> words,
         CancellationToken cancellationToken
     )
     {
@@ -67,6 +74,7 @@ public sealed class RepositoryListService : IRepositoryListService
                 Repositories:
                 [
                     .. nodes
+                        .Where(node => Matches(node: node, words: words))
                         .Select(RepositoryListProjector.Project)
                         .OrderBy(keySelector: entry => entry.Repository, comparer: StringComparer.OrdinalIgnoreCase)
                         .ThenBy(keySelector: entry => entry.Repository, comparer: StringComparer.Ordinal),
@@ -82,6 +90,23 @@ public sealed class RepositoryListService : IRepositoryListService
                 innerException: exception
             );
         }
+    }
+
+    // A node the projector would refuse is kept, so filtering never hides a malformed response
+    private static bool Matches(RepositoryListNode? node, IReadOnlyList<string> words)
+    {
+        if (node?.NameWithOwner is null)
+        {
+            return true;
+        }
+
+        string name = node.NameWithOwner[(node.NameWithOwner.AsSpan().LastIndexOf('/') + 1)..];
+        string description = node.Description ?? string.Empty;
+
+        return words.All(word =>
+            name.Contains(value: word, comparisonType: StringComparison.OrdinalIgnoreCase)
+            || description.Contains(value: word, comparisonType: StringComparison.OrdinalIgnoreCase)
+        );
     }
 
     private async ValueTask<IReadOnlyList<RepositoryListNode?>> ReadAllPagesAsync(

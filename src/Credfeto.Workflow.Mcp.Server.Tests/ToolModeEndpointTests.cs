@@ -213,6 +213,18 @@ public sealed class ToolModeEndpointTests : TestBase
         Assert.Contains(expected: "release_list", collection: tools, comparer: StringComparer.Ordinal);
     }
 
+    // repo_list filters by text in the repository name and description, so it replaced repo_search
+    [Theory]
+    [InlineData(null)]
+    [InlineData("All")]
+    public async Task TheRepoSearchToolIsNotListedWhileRepoListIsAsync(string? mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        Assert.DoesNotContain(expected: "repo_search", collection: tools, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "repo_list", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
     [Fact]
     public async Task ThePingToolCannotBeCalledAsync()
     {

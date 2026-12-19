@@ -342,6 +342,8 @@ Content-Type: application/json
 # repositoryOwner matches a user or an organisation; a null repositoryOwner means the owner is missing or the caller
 # cannot see it. "a" is false to leave archived repositories out and is omitted to include them. Follow
 # pageInfo.endCursor as "c" while hasNextPage is true; a totalCount above 1000 is refused before any further page.
+# The description is read so the text filter can match it as well as the name; the filter runs on the listing, so
+# it never changes the request.
 POST {{apiBaseUrl}}graphql
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json
@@ -350,7 +352,7 @@ User-Agent: credfeto-workflow-mcp
 Content-Type: application/json
 
 {
-  "query": "query($o:String!,$c:String,$a:Boolean){repositoryOwner(login:$o){repositories(first:100,after:$c,isArchived:$a,ownerAffiliations:[OWNER],orderBy:{field:NAME,direction:ASC}){totalCount pageInfo{hasNextPage endCursor} nodes{nameWithOwner visibility isArchived defaultBranchRef{name}}}}}",
+  "query": "query($o:String!,$c:String,$a:Boolean){repositoryOwner(login:$o){repositories(first:100,after:$c,isArchived:$a,ownerAffiliations:[OWNER],orderBy:{field:NAME,direction:ASC}){totalCount pageInfo{hasNextPage endCursor} nodes{nameWithOwner description visibility isArchived defaultBranchRef{name}}}}}",
   "variables": {
     "o": "credfeto",
     "c": null,
@@ -818,17 +820,6 @@ Content-Type: application/json
     "c": null
   }
 }
-
-### REST: search an owner's repository names and descriptions for text (repo_search)
-# q is "in:name,description <words> user:<owner>", plus "archived:false" unless archived repositories are wanted,
-# URL-encoded as one value; "user:" matches organisations too. per_page is the limit plus one, at most 100, so a
-# further match shows the result is truncated, as does a total_count above the limit. A 422 means the owner is
-# missing, or the caller cannot search it. The repositories are sorted by name.
-GET {{apiBaseUrl}}search/repositories?q=in%3Aname%2Cdescription%20workflow%20user%3Acredfeto%20archived%3Afalse&per_page=31
-Authorization: Bearer {{token}}
-Accept: application/vnd.github+json
-X-GitHub-Api-Version: 2026-03-10
-User-Agent: credfeto-workflow-mcp
 
 ### REST: a repository's labels, before creating the missing ones (issue_create)
 # Read in full, following the Link header's next page; a label is matched without regard to case.

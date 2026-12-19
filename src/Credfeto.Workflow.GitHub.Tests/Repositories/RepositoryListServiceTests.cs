@@ -28,11 +28,14 @@ public sealed class RepositoryListServiceTests : GitHubClientTestBase
         string name = "\"credfeto/alpha\"",
         string visibility = "\"PUBLIC\"",
         string archived = "false",
-        string defaultBranch = "{\"name\":\"main\"}"
+        string defaultBranch = "{\"name\":\"main\"}",
+        string description = "null"
     )
     {
         return "{\"nameWithOwner\":"
             + name
+            + ",\"description\":"
+            + description
             + ",\"visibility\":"
             + visibility
             + ",\"isArchived\":"
@@ -113,11 +116,22 @@ public sealed class RepositoryListServiceTests : GitHubClientTestBase
     private async Task<RepositoryListResponse> ListAsync(
         RecordingHttpMessageHandler upstream,
         string owner = OWNER,
-        bool includeArchived = false
+        bool includeArchived = false,
+        string? text = null
     )
     {
         return await this.CreateService(upstream)
-            .ListAsync(owner: owner, includeArchived: includeArchived, cancellationToken: this.CancellationToken());
+            .ListAsync(
+                owner: owner,
+                includeArchived: includeArchived,
+                text: text,
+                cancellationToken: this.CancellationToken()
+            );
+    }
+
+    private static string DescribedNode(string name, string description)
+    {
+        return Node(name: "\"" + name + "\"", description: description);
     }
 
     private async Task<RepositoryListResponse> ListJsonAsync(string json)
@@ -453,6 +467,121 @@ public sealed class RepositoryListServiceTests : GitHubClientTestBase
         );
 
         Assert.Equal(expected: FAILED, actual: exception.Message);
+    }
+
+    [Fact]
+    public async Task TextKeepsOnlyRepositoriesWhoseNameOrDescriptionHasEveryWordAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(_ =>
+            Page(
+                DescribedNode(name: "credfeto/workflow-mcp", description: "null"),
+                DescribedNode(name: "credfeto/server", description: "\"An MCP server for the Workflow board\""),
+                DescribedNode(name: "credfeto/workflow-tools", description: "\"Speaks MCP\""),
+                DescribedNode(name: "credfeto/workflow-only", description: "\"Nothing else\""),
+                DescribedNode(name: "credfeto/mcp-only", description: "null"),
+                DescribedNode(name: "credfeto/neither", description: "\"Unrelated\"")
+            )
+        );
+
+        RepositoryListResponse response = await this.ListAsync(upstream: upstream, text: "WORKFLOW mcp");
+
+        Assert.Equal(
+            expected: ["credfeto/server", "credfeto/workflow-mcp", "credfeto/workflow-tools"],
+            actual: Names(response)
+        );
+    }
+
+    [Fact]
+    public async Task TextDoesNotMatchTheOwnerAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(_ =>
+            Page(
+                DescribedNode(name: "credfeto/alpha", description: "null"),
+                DescribedNode(name: "credfeto/credfeto-tools", description: "null")
+            )
+        );
+
+        RepositoryListResponse response = await this.ListAsync(upstream: upstream, text: "credfeto");
+
+        Assert.Equal(expected: ["credfeto/credfeto-tools"], actual: Names(response));
+    }
+
+    [Fact]
+    public async Task TextIsMatchedAfterSanitisingAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(_ =>
+            Page(
+                DescribedNode(name: "credfeto/workflow-mcp", description: "null"),
+                DescribedNode(name: "credfeto/workflow", description: "null")
+            )
+        );
+
+        RepositoryListResponse response = await this.ListAsync(upstream: upstream, text: "  workflow:  mcp ");
+
+        Assert.Equal(expected: ["credfeto/workflow-mcp"], actual: Names(response));
+    }
+
+    [Fact]
+    public async Task DescriptionIsAskedForAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(_ => Page(Node()));
+
+        _ = await this.ListAsync(upstream: upstream, text: "alpha");
+
+        Assert.Contains(
+            expectedSubstring: "nameWithOwner description visibility",
+            actualString: Query(Assert.Single(upstream.Requests)),
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData("\"nodes\":[" + "{", "\"nodes\":[null,{")]
+    [InlineData("\"nameWithOwner\":\"credfeto/alpha\"", "\"nameWithOwner\":null")]
+    public async Task TextDoesNotHideAnInvalidRepositoryAsync(string oldValue, string newValue)
+    {
+        string json = Mutate(
+            source: Data(Connection(totalCount: 1, nodes: Node())),
+            oldValue: oldValue,
+            newValue: newValue
+        );
+
+        using RecordingHttpMessageHandler upstream = new(_ => Responses.Json(json));
+
+        RepositoryListFailedException exception = await Assert.ThrowsAsync<RepositoryListFailedException>(() =>
+            this.ListAsync(upstream: upstream, text: "unmatched")
+        );
+
+        _ = Assert.IsType<GitHubInvalidResponseException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("!!!")]
+    [InlineData("workflow AND mcp")]
+    public async Task InvalidTextIsRejectedWithoutRequestAsync(string text)
+    {
+        using RecordingHttpMessageHandler upstream = new(Unexpected);
+
+        ParameterValidationException exception = await Assert.ThrowsAsync<ParameterValidationException>(() =>
+            this.ListAsync(upstream: upstream, text: text)
+        );
+
+        Assert.Equal(expected: "text", actual: exception.ParameterName);
+        Assert.Empty(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task RefusedTextIsRefusedWithoutRequestAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(Unexpected);
+
+        IssueSearchRefusedException exception = await Assert.ThrowsAsync<IssueSearchRefusedException>(() =>
+            this.ListAsync(upstream: upstream, text: "see /home/user/notes")
+        );
+
+        Assert.Equal(expected: "host path", actual: exception.Rule);
+        Assert.Empty(upstream.Requests);
     }
 
     [Theory]

@@ -118,6 +118,18 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void TheRepoSearchToolIsNotRegisteredWhileRepoListIs()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "repo_search", collection: names, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "repo_list", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void EveryToolDeclaresItsModesAndIsAvailableWithoutAMode()
     {
         foreach (McpServerTool tool in this.ServiceProvider.GetServices<McpServerTool>())
@@ -201,7 +213,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("issue_search")]
     [InlineData("pr_search")]
     [InlineData("code_search")]
-    [InlineData("repo_search")]
     [InlineData("repo_list")]
     [InlineData("workflow_list")]
     [InlineData("repo_dependabot_alerts")]
@@ -440,20 +451,11 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void RepoSearchTakesOwnerAndTextAndOptionalArchivedAndLimit()
-    {
-        JsonElement schema = this.GetTool("repo_search").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["includeArchived", "limit", "owner", "text"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["owner", "text"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void RepoListTakesOwnerAndOptionalArchived()
+    public void RepoListTakesOwnerAndOptionalArchivedAndText()
     {
         JsonElement schema = this.GetTool("repo_list").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["includeArchived", "owner"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["includeArchived", "owner", "text"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["owner"], actual: RequiredNames(schema));
     }
 
@@ -1338,7 +1340,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     private static IServiceCollection AddRepositoryMocks(IServiceCollection services)
     {
         return services
-            .AddMockedService<IRepoSearchService>()
             .AddMockedService<IRepoFileService>()
             .AddMockedService<ITagViewService>()
             .AddMockedService<IReleaseService>()
