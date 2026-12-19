@@ -34,6 +34,13 @@ public static class WorkflowStates
         COMPLETE,
     ];
 
+    // The human gate: only a person moves an item to this state, on the board itself. The match is the same
+    // case-insensitive one Canonicalise makes, so every spelling that canonicalises to it is caught
+    public static bool IsHumanOnly(string? state)
+    {
+        return StringComparer.OrdinalIgnoreCase.Equals(x: state, y: APPROVED);
+    }
+
     public static string Canonicalise(string state)
     {
         string value = GitHubNames.Status(value: state, parameterName: "status");

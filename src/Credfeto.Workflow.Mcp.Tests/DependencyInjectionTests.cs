@@ -1131,6 +1131,18 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         Assert.True(tool.ProtocolTool.Annotations?.IdempotentHint, userMessage: "workflow_status_set is idempotent");
     }
 
+    [Fact]
+    public void WorkflowStatusSetDescriptionSaysTheHumanGateIsRefused()
+    {
+        McpServerTool tool = this.GetTool("workflow_status_set");
+
+        Assert.Contains(
+            expectedSubstring: "only a human can move an item to Approved, on the board",
+            actualString: tool.ProtocolTool.Description,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
     [Theory]
     [InlineData("label_add")]
     [InlineData("label_remove")]

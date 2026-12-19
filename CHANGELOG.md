@@ -26,6 +26,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - label_add, label_remove and label_create accept the repository's own labels - #220
 - Build - target linux-x64 only so restore no longer pulls linux-arm64 runtime packs
 - SDK - Updated DotNet SDK to 11.0.101
+- workflow_status_set refuses Approved in any case: only a human moves an item there - #210
 ### Deprecated
 ### Removed
 ### Deployment Changes

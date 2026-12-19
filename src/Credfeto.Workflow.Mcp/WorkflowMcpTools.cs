@@ -8,6 +8,7 @@ using Credfeto.Workflow.GitHub.Checks;
 using Credfeto.Workflow.GitHub.Dependabot;
 using Credfeto.Workflow.GitHub.Interfaces;
 using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
+using Credfeto.Workflow.GitHub.Interfaces.Models;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Runs;
 using Credfeto.Workflow.GitHub.Search;
@@ -21,6 +22,9 @@ namespace Credfeto.Workflow.Mcp;
 public sealed class WorkflowMcpTools
 {
     private const string PONG = "pong";
+
+    private const string HUMAN_ONLY_STATUS_REFUSAL =
+        "only a human can move an item to " + WorkflowStates.APPROVED + ", on the board";
 
     private const string LABEL_ADD_TOOL = "label_add";
 
@@ -2320,12 +2324,12 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Moves a pull request or issue to a workflow state on the repository's Workflow board, adding it to the board first if it is not on it"
+        "Moves a pull request or issue to a workflow state on the repository's Workflow board, adding it to the board first if it is not on it. Refuses Approved, in any case, before any GitHub call: only a human can move an item to Approved, on the board"
     )]
     public static async Task<WorkflowStatusSetResponse> WorkflowStatusSetAsync(
         [Description("The repository, as owner/name")] string repo,
         [Description(
-            "The workflow state, in any case: Not Started, Planning, Approved, Development, AI Simplify, AI Review, AI Security Review, AI Coverage, Human Review or Complete"
+            "The workflow state, in any case: Not Started, Planning, Development, AI Simplify, AI Review, AI Security Review, AI Coverage, Human Review or Complete. Approved is refused"
         )]
             string status,
         IWorkflowStatusSetService service,
@@ -2334,6 +2338,13 @@ public sealed class WorkflowMcpTools
         CancellationToken cancellationToken = default
     )
     {
+        // Refused here, not in the service, so nothing is read from or written to GitHub and internal callers of the
+        // service (such as issue_post_plan's move to Planning) are unaffected
+        if (WorkflowStates.IsHumanOnly(status))
+        {
+            throw new McpException(HUMAN_ONLY_STATUS_REFUSAL);
+        }
+
         try
         {
             return await service.SetAsync(

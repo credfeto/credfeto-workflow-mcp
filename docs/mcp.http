@@ -3468,6 +3468,26 @@ Accept: application/json, text/event-stream
   }
 }
 
+### Call the workflow_status_set tool with status "approved"; expects a tool error "only a human can move an item to Approved, on the board" and nothing written
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 193,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_status_set",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "pr": 82,
+      "status": "approved"
+    }
+  }
+}
+
 ### Call the comment_add tool on an issue; expects outcome "Posted", the message "the comment was posted on credfeto/credfeto-workflow-mcp#31" and the comment URL
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
