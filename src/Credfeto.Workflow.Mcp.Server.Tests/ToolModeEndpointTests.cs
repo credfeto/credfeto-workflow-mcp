@@ -187,6 +187,20 @@ public sealed class ToolModeEndpointTests : TestBase
         Assert.Contains(expected: "pr_checks", collection: tools, comparer: StringComparer.Ordinal);
     }
 
+    // pr_status gives when the pull request became ready and when auto-merge was last enabled, so it replaced
+    // pr_ready_at and pr_auto_merge_at
+    [Theory]
+    [InlineData(null)]
+    [InlineData("All")]
+    public async Task TheReadyAtAndAutoMergeAtToolsAreNotListedWhilePrStatusIsAsync(string? mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        Assert.DoesNotContain(expected: "pr_ready_at", collection: tools, comparer: StringComparer.Ordinal);
+        Assert.DoesNotContain(expected: "pr_auto_merge_at", collection: tools, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "pr_status", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
     [Fact]
     public async Task ThePingToolCannotBeCalledAsync()
     {

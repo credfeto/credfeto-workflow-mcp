@@ -91,6 +91,20 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         Assert.DoesNotContain(expected: "branch_required_checks", collection: names, comparer: StringComparer.Ordinal);
     }
 
+    [Theory]
+    [InlineData("pr_ready_at")]
+    [InlineData("pr_auto_merge_at")]
+    public void ToolsPrStatusReplacedAreNotRegistered(string replaced)
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: replaced, collection: names, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "pr_status", collection: names, comparer: StringComparer.Ordinal);
+    }
+
     [Fact]
     public void EveryToolDeclaresItsModesAndIsAvailableWithoutAMode()
     {
@@ -191,8 +205,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("pr_checks_wait")]
     [InlineData("pr_post_merge_runs")]
     [InlineData("pr_status")]
-    [InlineData("pr_ready_at")]
-    [InlineData("pr_auto_merge_at")]
     [InlineData("workflow_status_check")]
     [InlineData("workflow_board_items")]
     [InlineData("workflow_status_history")]
@@ -1135,24 +1147,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     public void ClosingIssueLabelsTakesRepoAndPr()
     {
         JsonElement schema = this.GetTool("closing_issue_labels").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void PrReadyAtTakesRepoAndPr()
-    {
-        JsonElement schema = this.GetTool("pr_ready_at").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void PrAutoMergeAtTakesRepoAndPr()
-    {
-        JsonElement schema = this.GetTool("pr_auto_merge_at").ProtocolTool.InputSchema;
 
         Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));

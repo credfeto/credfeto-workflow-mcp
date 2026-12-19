@@ -615,16 +615,16 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: a pull request's number and creation time, read first so an issue number is reported as not found (pr_ready_at, pr_auto_merge_at)
+### REST: a pull request's number and creation time, read first so an issue number is reported as not found (pr_status)
 GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/pulls/115
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: a pull request's timeline, oldest first (pr_ready_at, pr_auto_merge_at)
-# Follow the Link header's rel="next" URL until there is none. pr_ready_at takes the last ready_for_review
-# event and pr_auto_merge_at the last auto_merge_enabled event; either fails rather than read a partial timeline.
+### REST: a pull request's timeline, oldest first (pr_status)
+# Follow the Link header's rel="next" URL until there is none. pr_status takes readyAt from the last ready_for_review
+# event and autoMergeEnabledAt from the last auto_merge_enabled event; it fails rather than read a partial timeline.
 GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/issues/115/timeline?per_page=100
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json

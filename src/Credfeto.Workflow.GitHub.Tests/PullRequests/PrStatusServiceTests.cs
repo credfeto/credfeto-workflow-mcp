@@ -23,9 +23,11 @@ public sealed class PrStatusServiceTests : TestBase
     private const string SHA = "0123456789abcdef0123456789abcdef01234567";
     private const string OTHER_SHA = "89abcdef0123456789abcdef0123456789abcdef";
     private const string READY_AT = "2026-01-02T00:00:00Z";
+    private const string AUTO_MERGE_AT = "2026-01-03T04:05:06Z";
 
     private static readonly Uri PullUrl = new("https://github.com/" + REPOSITORY + "/pull/73");
 
+    private readonly IPrAutoMergeAtService _autoMergeAt;
     private readonly IPrChecksService _checks;
     private readonly IPullRequestCommentsReader _comments;
     private readonly IPrReadyAtService _readyAt;
@@ -39,12 +41,14 @@ public sealed class PrStatusServiceTests : TestBase
         this._statusCheck = GetSubstitute<IWorkflowStatusCheckService>();
         this._comments = GetSubstitute<IPullRequestCommentsReader>();
         this._readyAt = GetSubstitute<IPrReadyAtService>();
+        this._autoMergeAt = GetSubstitute<IPrAutoMergeAtService>();
 
         this.GivenView(View());
         this.GivenChecks(Checks(verdict: PrChecksVerdict.Passed, sha: SHA, Check("build", PrChecksVerdict.Passed)));
         this.GivenBoard(new(Outcome: WorkflowStatusCheckOutcome.Found, State: "AI Review", Message: null));
         this.GivenComments(Comments(comments: [], reviews: []));
         this.GivenReadyAt(new(ReadyAt: READY_AT, Source: PrReadyAtService.SOURCE_READY_FOR_REVIEW));
+        this.GivenAutoMergeAt(new(Pr: PR, EnabledAt: AUTO_MERGE_AT));
     }
 
     private static PullRequestView View(string draft = "no", string? headSha = SHA, int? changedFiles = 4)
@@ -219,6 +223,16 @@ public sealed class PrStatusServiceTests : TestBase
             .Returns(readyAt);
     }
 
+    private void GivenAutoMergeAt(PrAutoMergeAtResponse autoMergeAt)
+    {
+        this._autoMergeAt.ReadAsync(
+                repository: Arg.Any<string>(),
+                pullRequest: Arg.Any<int>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(autoMergeAt);
+    }
+
     private Task<PrStatusResponse> ReadAsync()
     {
         PrStatusService service = new(
@@ -226,7 +240,8 @@ public sealed class PrStatusServiceTests : TestBase
             checksService: this._checks,
             statusCheckService: this._statusCheck,
             commentsReader: this._comments,
-            readyAtService: this._readyAt
+            readyAtService: this._readyAt,
+            autoMergeAtService: this._autoMergeAt
         );
 
         return service
@@ -259,6 +274,7 @@ public sealed class PrStatusServiceTests : TestBase
             Board: "AI Review",
             ReadyAt: READY_AT,
             ReadySource: PrReadyAtService.SOURCE_READY_FOR_REVIEW,
+            AutoMergeEnabledAt: AUTO_MERGE_AT,
             Checks: status.Checks,
             Activity: new(Comments: 0, Reviews: 0, Threads: 5, Unresolved: 2, SinceReady: 0, Last: null)
         );
@@ -300,6 +316,9 @@ public sealed class PrStatusServiceTests : TestBase
                 issue: null,
                 cancellationToken: Arg.Any<CancellationToken>()
             );
+        await this
+            ._autoMergeAt.Received(1)
+            .ReadAsync(repository: REPOSITORY, pullRequest: PR, cancellationToken: Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -365,6 +384,31 @@ public sealed class PrStatusServiceTests : TestBase
         Assert.Equal(expected: "yes", actual: status.Draft);
         Assert.Equal(expected: "2026-01-01T00:00:00Z", actual: status.ReadyAt);
         Assert.Equal(expected: PrReadyAtService.SOURCE_CREATED, actual: status.ReadySource);
+    }
+
+    [Fact]
+    public async Task APullRequestWhoseAutoMergeWasNeverEnabledSaysSoAsync()
+    {
+        this.GivenAutoMergeAt(new(Pr: PR, EnabledAt: PrAutoMergeAtService.NEVER_ENABLED));
+
+        PrStatusResponse status = await this.ReadAsync();
+
+        Assert.Equal(expected: "-", actual: status.AutoMergeEnabledAt);
+    }
+
+    [Fact]
+    public Task AnUnreadableAutoMergeTimeFailsTheStatusAsync()
+    {
+        this._autoMergeAt.ReadAsync(
+                repository: Arg.Any<string>(),
+                pullRequest: Arg.Any<int>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(
+                new PrAutoMergeAtFailedException("could not read when auto-merge was enabled on " + REFERENCE)
+            );
+
+        return Assert.ThrowsAsync<PrAutoMergeAtFailedException>(this.ReadAsync);
     }
 
     [Fact]
@@ -606,6 +650,9 @@ public sealed class PrStatusServiceTests : TestBase
         {
             await this
                 ._readyAt.DidNotReceiveWithAnyArgs()
+                .ReadAsync(repository: default!, pullRequest: default, cancellationToken: default);
+            await this
+                ._autoMergeAt.DidNotReceiveWithAnyArgs()
                 .ReadAsync(repository: default!, pullRequest: default, cancellationToken: default);
         }
     }

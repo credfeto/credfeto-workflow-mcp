@@ -415,7 +415,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "pr_status", Title = "Pull request status", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Summarises a pull request in one call: its metadata, required-check verdict with the failing and pending check names, Workflow board state, when it became ready for review, changed-file count and comment activity, or fails rather than return a partial status"
+        "Summarises a pull request in one call: its metadata, required-check verdict with the failing and pending check names, Workflow board state, when it was last marked ready for review (or created, when it never was), when auto-merge was last enabled (- when it never was), changed-file count and comment activity, or fails rather than return a partial status"
     )]
     public static async Task<PrStatusResponse> PrStatusAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -429,60 +429,6 @@ public sealed class WorkflowMcpTools
             return await service.ReadAsync(repository: repo, pullRequest: pr, cancellationToken: cancellationToken);
         }
         catch (Exception exception) when (IsPrStatusError(exception))
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
-    [McpServerTool(Name = "pr_ready_at", Title = "Pull request ready at", ReadOnly = true)]
-    [InModes(ToolModes.All)]
-    [Description(
-        "Reads when a pull request was last marked ready for review from its whole timeline: source ready-for-review with that time, or source created with its creation time when it was never marked ready; a later conversion back to draft is not considered"
-    )]
-    public static async Task<PrReadyAtResponse> PrReadyAtAsync(
-        [Description("The repository, as owner/name")] string repo,
-        [Description("The pull request number")] int pr,
-        IPrReadyAtService service,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await service.ReadAsync(repository: repo, pullRequest: pr, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception)
-            when (exception is PullRequestNotFoundException or PrReadyAtFailedException or ParameterValidationException)
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
-    [McpServerTool(Name = "pr_auto_merge_at", Title = "Pull request auto-merge enabled at", ReadOnly = true)]
-    [InModes(ToolModes.All)]
-    [Description(
-        "Reads when auto-merge was last enabled on a pull request from its whole timeline: the time of the latest auto_merge_enabled event, or - when auto-merge was never enabled"
-    )]
-    public static async Task<PrAutoMergeAtResponse> PrAutoMergeAtAsync(
-        [Description("The repository, as owner/name")] string repo,
-        [Description("The pull request number")] int pr,
-        IPrAutoMergeAtService service,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await service.ReadAsync(repository: repo, pullRequest: pr, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception)
-            when (exception
-                    is PullRequestNotFoundException
-                        or PrAutoMergeAtFailedException
-                        or ParameterValidationException
-            )
         {
             // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
             // safe to return
@@ -2899,6 +2845,7 @@ public sealed class WorkflowMcpTools
                     or PullRequestCommentsIncompleteException
                     or PrStatusHeadChangedException
                     or PrReadyAtFailedException
+                    or PrAutoMergeAtFailedException
             || IsPrStatusChecksOrBoardError(exception);
     }
 
