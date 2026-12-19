@@ -15,4 +15,15 @@ public interface IPrChecksService
         bool all,
         CancellationToken cancellationToken
     );
+
+    // Takes the same arguments as ReadAsync, but only a branch may be given: its required check names are read and no
+    // commit is judged
+    ValueTask<BranchRequiredChecksResponse> ReadRequiredOnlyAsync(
+        string repository,
+        int? pullRequest,
+        string? sha,
+        string? branch,
+        bool all,
+        CancellationToken cancellationToken
+    );
 }

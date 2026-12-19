@@ -69,6 +69,8 @@ public sealed partial class IssueService : IIssueService
         string repository,
         int issue,
         bool includeComments,
+        string? since,
+        string? author,
         CancellationToken cancellationToken
     )
     {
@@ -79,6 +81,8 @@ public sealed partial class IssueService : IIssueService
             throw ParameterValidationException.For(parameterName: nameof(issue), rule: "must be above 0");
         }
 
+        DateTime? validSince = Since(since);
+        string? validAuthor = Author(author);
         string reference = $"{validRepository}#{issue}";
 
         try
@@ -89,20 +93,30 @@ public sealed partial class IssueService : IIssueService
                 cancellationToken: cancellationToken
             );
 
-            IssueViewResponse view = Project(reference: reference, issue: issue, response: response);
+            IssueViewResponse view = Project(reference: reference, response: response);
 
-            return includeComments
-                ? view with
-                {
-                    Comments = await this.ReadWholeCommentsAsync(
-                        validRepository: validRepository,
-                        issue: issue,
-                        reference: reference,
-                        response: response,
-                        cancellationToken: cancellationToken
-                    ),
-                }
-                : view;
+            // A comment filter only means anything when comments are returned, so giving one asks for them
+            if (!includeComments && validSince is null && validAuthor is null)
+            {
+                return view;
+            }
+
+            (IReadOnlyList<IssueViewComment> comments, IssueCommentsSummary summary) =
+                await this.ReadRecentCommentsAsync(
+                    validRepository: validRepository,
+                    issue: issue,
+                    reference: reference,
+                    response: response,
+                    since: validSince,
+                    author: validAuthor,
+                    cancellationToken: cancellationToken
+                );
+
+            return view with
+            {
+                Comments = comments,
+                CommentsSummary = summary,
+            };
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
@@ -258,66 +272,16 @@ public sealed partial class IssueService : IIssueService
         }
     }
 
-    public async ValueTask<IssueComments> CommentsAsync(
-        string repository,
-        int issue,
-        string? since,
-        string? author,
-        CancellationToken cancellationToken
-    )
-    {
-        string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
-
-        if (issue <= 0)
-        {
-            throw ParameterValidationException.For(parameterName: nameof(issue), rule: "must be above 0");
-        }
-
-        DateTime? validSince = Since(since);
-        string? validAuthor = Author(author);
-        string reference = $"{validRepository}#{issue}";
-
-        try
-        {
-            IssueResponse response = await this._restClient.GetAsync(
-                relativeUri: $"repos/{validRepository}/issues/{issue}",
-                responseTypeInfo: GitHubJsonContext.Default.IssueResponse,
-                cancellationToken: cancellationToken
-            );
-
-            Uri url = IssueUrl(response.HtmlUrl);
-
-            IReadOnlyList<IssueCommentResponse?> comments = await this.ReadAllCommentsAsync(
-                validRepository: validRepository,
-                issue: issue,
-                reference: reference,
-                response: response,
-                cancellationToken: cancellationToken
-            );
-
-            return new IssueCommentsProjector(reference).Project(
-                url: url,
-                responses: comments,
-                since: validSince,
-                author: validAuthor
-            );
-        }
-        catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
-        {
-            throw new IssueNotFoundException(message: NotFoundMessage(reference), innerException: exception);
-        }
-        catch (Exception exception) when (exception is GitHubInvalidResponseException or HttpRequestException)
-        {
-            // The upstream detail stays in the inner exception for diagnostics; callers only see the fixed message
-            throw new IssueViewFailedException(message: $"could not read issue {reference}", innerException: exception);
-        }
-    }
-
-    private async ValueTask<IReadOnlyList<IssueViewComment>> ReadWholeCommentsAsync(
+    private async ValueTask<(
+        IReadOnlyList<IssueViewComment> Comments,
+        IssueCommentsSummary Summary
+    )> ReadRecentCommentsAsync(
         string validRepository,
         int issue,
         string reference,
         IssueResponse response,
+        DateTime? since,
+        string? author,
         CancellationToken cancellationToken
     )
     {
@@ -329,7 +293,7 @@ public sealed partial class IssueService : IIssueService
             cancellationToken: cancellationToken
         );
 
-        return new IssueCommentsProjector(reference).ProjectWhole(comments);
+        return new IssueCommentsProjector(reference).ProjectRecent(responses: comments, since: since, author: author);
     }
 
     private async ValueTask<IReadOnlyList<IssueCommentResponse?>> ReadAllCommentsAsync(
@@ -425,14 +389,8 @@ public sealed partial class IssueService : IIssueService
         return $"issue {reference} was not found";
     }
 
-    private static IssueViewResponse Project(string reference, int issue, IssueResponse response)
+    private static IssueViewResponse Project(string reference, IssueResponse response)
     {
-        // GitHub serves pull requests from the issues endpoint too, so one is reported as no such issue
-        if (IssueKind.IsPullRequest(issue: issue, response: response))
-        {
-            throw new IssueNotFoundException(NotFoundMessage(reference));
-        }
-
         string title = response.Title
             ?? throw new GitHubInvalidResponseException("GitHub returned an issue without a title");
 

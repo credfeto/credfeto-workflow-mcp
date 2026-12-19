@@ -47,6 +47,38 @@ public sealed class PrChecksService : IPrChecksService
         );
     }
 
+    // Only the branch's rules are read, nothing that reported, so a pull request, a commit or all have nothing to apply to
+    public ValueTask<BranchRequiredChecksResponse> ReadRequiredOnlyAsync(
+        string repository,
+        int? pullRequest,
+        string? sha,
+        string? branch,
+        bool all,
+        CancellationToken cancellationToken
+    )
+    {
+        string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
+
+        if (pullRequest is not null || sha is not null || all)
+        {
+            throw ParameterValidationException.For(
+                parameterName: "requiredOnly",
+                rule: "only a branch can be given with requiredOnly, not pr, sha or all"
+            );
+        }
+
+        return branch is null
+            ? throw ParameterValidationException.For(
+                parameterName: nameof(branch),
+                rule: "must be given with requiredOnly"
+            )
+            : this._requiredChecksReader.ReadRequiredCheckNamesAsync(
+                repository: validRepository,
+                branch: branch,
+                cancellationToken: cancellationToken
+            );
+    }
+
     // The target is validated before anything is read, so an invalid one is reported as such rather than as unreadable
     // checks
     private static CheckTarget ValidTarget(int? pullRequest, string? sha, string? branch)

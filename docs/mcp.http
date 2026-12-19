@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_required_checks", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "commit_check_runs", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_comments", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "ping", "pr_auto_merge_at", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_ready_at", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "release_view", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare","closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge_at", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_ready_at", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "release_view", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -51,22 +51,6 @@ Accept: application/json, text/event-stream
   "id": 2,
   "method": "tools/list",
   "params": {}
-}
-
-### Call the ping tool; expects {"value":"pong"}
-POST {{baseUrl}}/mcp
-Authorization: Bearer {{token}}
-Content-Type: application/json
-Accept: application/json, text/event-stream
-
-{
-  "jsonrpc": "2.0",
-  "id": 3,
-  "method": "tools/call",
-  "params": {
-    "name": "ping",
-    "arguments": {}
-  }
 }
 
 ### Call the auth_status tool; expects {"login":"<login>","host":"<mcp host>","version":"<GitHub API version>"}
@@ -103,7 +87,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools in Issues mode; expects only the "body_check", "comment_add", "comment_edit", "comment_view", "issue_add_sub_issue", "issue_comments", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_search", "issue_view", "label_add", "label_history", "label_list", "label_remove", "ping" and "workflow_status_history" tools
+### List tools in Issues mode; expects only the "body_check", "comment_add", "comment_edit", "comment_view", "issue_add_sub_issue", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_search", "issue_view", "label_add", "label_history", "label_list", "label_remove" and "workflow_status_history" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 X-Mode: Issues
@@ -230,7 +214,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the branch_required_checks tool; expects the repository, the branch and its required check names
+### Call the pr_checks tool in its required-only mode; expects the repository, the branch and its required check names, an empty list when it requires none
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -241,15 +225,16 @@ Accept: application/json, text/event-stream
   "id": 6,
   "method": "tools/call",
   "params": {
-    "name": "branch_required_checks",
+    "name": "pr_checks",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
-      "branch": "main"
+      "branch": "main",
+      "requiredOnly": true
     }
   }
 }
 
-### Call the branch_required_checks tool with an invalid branch; expects a tool error naming the "branch" parameter
+### Call the pr_checks tool in its required-only mode with an invalid branch; expects a tool error naming the "branch" parameter
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -260,10 +245,32 @@ Accept: application/json, text/event-stream
   "id": 7,
   "method": "tools/call",
   "params": {
-    "name": "branch_required_checks",
+    "name": "pr_checks",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
-      "branch": "-bad"
+      "branch": "-bad",
+      "requiredOnly": true
+    }
+  }
+}
+
+### Call the pr_checks tool in its required-only mode with a pull request; expects a tool error naming the "requiredOnly" parameter
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 202,
+  "method": "tools/call",
+  "params": {
+    "name": "pr_checks",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "branch": "main",
+      "pr": 1,
+      "requiredOnly": true
     }
   }
 }
@@ -600,7 +607,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the commit_check_runs tool; expects every latest check run on the commit with its status, conclusion and app id, and how many are still running
+### Call the pr_checks tool for a commit with all checks; expects each check judged, each check run with its app id and GitHub status, and how many check runs are still running
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -611,10 +618,11 @@ Accept: application/json, text/event-stream
   "id": 178,
   "method": "tools/call",
   "params": {
-    "name": "commit_check_runs",
+    "name": "pr_checks",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
-      "sha": "b4cdf6ebb206db6e9ea8252af7799ad60118610c"
+      "sha": "b4cdf6ebb206db6e9ea8252af7799ad60118610c",
+      "all": true
     }
   }
 }
@@ -792,7 +800,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the issue_view tool with comments; also expects every comment, oldest first, with its author, association, createdAt, updatedAt and whole, unmodified body
+### Call the issue_view tool with comments; also expects the 100 most recent comments, oldest first, with its author, association, createdAt, updatedAt and whole, unmodified body
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -812,7 +820,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the issue_view tool with a pull request number; expects a tool error saying the issue was not found
+### Call the issue_view tool with a pull request number; expects the pull request's title, state, labels, assignees, milestone (when set) and body
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -850,7 +858,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the issue_comments tool; expects the comments oldest first and a summary of counts
+### Call the issue_view tool with comments; expects the most recent 100 comments oldest first and a commentsSummary of counts
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -861,15 +869,16 @@ Accept: application/json, text/event-stream
   "id": 25,
   "method": "tools/call",
   "params": {
-    "name": "issue_comments",
+    "name": "issue_view",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
-      "issue": 58
+      "issue": 58,
+      "comments": true
     }
   }
 }
 
-### Call the issue_comments tool for a pull request with since and author filters; expects only that author's comments created at or after the time
+### Call the issue_view tool for a pull request with since and author filters; expects only that author's comments created at or after the time
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -880,7 +889,7 @@ Accept: application/json, text/event-stream
   "id": 26,
   "method": "tools/call",
   "params": {
-    "name": "issue_comments",
+    "name": "issue_view",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
       "issue": 83,
@@ -890,7 +899,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the issue_comments tool with an invalid since; expects a tool error naming the "since" parameter
+### Call the issue_view tool with an invalid since; expects a tool error naming the "since" parameter
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -901,7 +910,7 @@ Accept: application/json, text/event-stream
   "id": 27,
   "method": "tools/call",
   "params": {
-    "name": "issue_comments",
+    "name": "issue_view",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
       "issue": 58,

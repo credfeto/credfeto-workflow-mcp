@@ -19,8 +19,11 @@ public sealed class ToolModeEndpointTests : TestBase
 {
     private const string LIST_TOOLS = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""";
 
+    private const string CALL_BODY_CHECK_WITHOUT_ARGUMENTS =
+        """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"body_check","arguments":{}}}""";
+
     private const string CALL_PING =
-        """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ping","arguments":{}}}""";
+        """{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"ping","arguments":{}}}""";
 
     private const string CALL_PR_VIEW = """
         {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pr_view","arguments":{"repo":"credfeto/credfeto-workflow-mcp","pr":1}}}
@@ -53,7 +56,6 @@ public sealed class ToolModeEndpointTests : TestBase
         "comment_view",
         "issue_add_sub_issue",
         "issue_block",
-        "issue_comments",
         "issue_create",
         "issue_edit",
         "issue_list",
@@ -66,7 +68,6 @@ public sealed class ToolModeEndpointTests : TestBase
         "label_history",
         "label_list",
         "label_remove",
-        "ping",
         "workflow_status_history",
     ];
 
@@ -133,10 +134,65 @@ public sealed class ToolModeEndpointTests : TestBase
     [Fact]
     public async Task AnIssuesToolCanBeCalledInIssuesModeAsync()
     {
-        (HttpStatusCode status, string body) = await this.SendAsync(mode: "Issues", request: CALL_PING);
+        using JsonDocument response = await this.CallAsync(mode: "Issues", request: CALL_BODY_CHECK_WITHOUT_ARGUMENTS);
 
-        Assert.Equal(expected: HttpStatusCode.OK, actual: status);
-        Assert.Contains(expectedSubstring: "pong", actualString: body, comparisonType: StringComparison.Ordinal);
+        JsonElement result = response.RootElement.GetProperty("result");
+        string[] texts =
+        [
+            .. result
+                .GetProperty("content")
+                .EnumerateArray()
+                .Select(static block => block.GetProperty("text").GetString() ?? string.Empty),
+        ];
+
+        Assert.Contains(
+            expected: "Missing required parameter repo",
+            collection: texts,
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("All")]
+    [InlineData("Issues")]
+    public async Task ThePingToolIsNotListedAsync(string? mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        Assert.DoesNotContain(expected: "ping", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
+    // pr_checks gives each check run's app and status and the running count, so it replaced commit_check_runs
+    [Theory]
+    [InlineData(null)]
+    [InlineData("All")]
+    public async Task TheCommitCheckRunsToolIsNotListedWhilePrChecksIsAsync(string? mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        Assert.DoesNotContain(expected: "commit_check_runs", collection: tools, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "pr_checks", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
+    // pr_checks lists a branch's required check names in its required-only mode, so it replaced branch_required_checks
+    [Theory]
+    [InlineData(null)]
+    [InlineData("All")]
+    public async Task TheBranchRequiredChecksToolIsNotListedWhilePrChecksIsAsync(string? mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        Assert.DoesNotContain(expected: "branch_required_checks", collection: tools, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "pr_checks", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task ThePingToolCannotBeCalledAsync()
+    {
+        (_, string body) = await this.SendAsync(mode: null, request: CALL_PING);
+
+        Assert.DoesNotContain(expectedSubstring: "pong", actualString: body, comparisonType: StringComparison.Ordinal);
     }
 
     [Fact]

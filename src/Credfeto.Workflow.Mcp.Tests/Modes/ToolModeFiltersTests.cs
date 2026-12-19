@@ -17,7 +17,7 @@ public sealed class ToolModeFiltersTests : TestBase
 {
     private const string ISSUE_TOOL = "issue_view";
 
-    private const string OTHER_ISSUE_TOOL = "issue_comments";
+    private const string OTHER_ISSUE_TOOL = "issue_list";
 
     private const string PULL_REQUEST_TOOL = "pr_view";
 

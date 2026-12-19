@@ -20,21 +20,12 @@ namespace Credfeto.Workflow.Mcp;
 [McpServerToolType]
 public sealed class WorkflowMcpTools
 {
-    private const string PONG = "pong";
-
     private const string LABEL_ADD_TOOL = "label_add";
 
     private const string LABEL_REMOVE_TOOL = "label_remove";
 
     private const string PRIORITY_EDIT_DESCRIPTION =
         "The priority to give: Security, Urgent, High, Medium or Low, in any case; every other priority label is removed in the same write and a missing label is created with its standard colour. Refused when the item carries Security and another priority is asked for";
-
-    [McpServerTool(Name = "ping", Title = "Ping")]
-    [InModes(ToolModes.All | ToolModes.Issues)]
-    public static PingResponse Ping()
-    {
-        return new(PONG);
-    }
 
     [McpServerTool(Name = "auth_status", Title = "Auth status", ReadOnly = true)]
     [InModes(ToolModes.All)]
@@ -253,40 +244,6 @@ public sealed class WorkflowMcpTools
         }
     }
 
-    [McpServerTool(Name = "branch_required_checks", Title = "Branch required checks", ReadOnly = true)]
-    [InModes(ToolModes.All)]
-    [Description(
-        "Lists the status check names a branch requires before a merge, from branch protection and rulesets combined, or fails rather than return a partial list"
-    )]
-    public static async Task<BranchRequiredChecksResponse> BranchRequiredChecksAsync(
-        [Description("The repository, as owner/name")] string repo,
-        [Description("The branch name")] string branch,
-        IRequiredChecksReader reader,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await reader.ReadRequiredCheckNamesAsync(
-                repository: repo,
-                branch: branch,
-                cancellationToken: cancellationToken
-            );
-        }
-        catch (Exception exception)
-            when (exception
-                    is BranchNotFoundException
-                        or RepositoryNotFoundException
-                        or RequiredChecksUnreadableException
-                        or ParameterValidationException
-            )
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
     [McpServerTool(Name = "branch_compare", Title = "Branch compare", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
@@ -326,29 +283,47 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "pr_checks", Title = "Pull request checks", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Judges the checks of a pull request, commit or branch head against the required checks of the branch whose rules apply, giving a passed, failed, pending or no-checks verdict with each check's outcome. A finished check's runId is its check run or status id, not a workflow run id; a finished GitHub Actions check run of the repository also gives workflowRunId, the id run_view, run_log and run_rerun take, and jobId, both left out for commit statuses and other checks"
+        "Judges the checks of a pull request, commit or branch head against the required checks of the branch whose rules apply, giving a passed, failed, pending or no-checks verdict with each check's outcome. A finished check's runId is its check run or status id, not a workflow run id; a finished GitHub Actions check run of the repository also gives workflowRunId, the id run_view, run_log and run_rerun take, and jobId, both left out for commit statuses and other checks. A reported check run also gives its appId and GitHub status (queued, in_progress, completed and so on), both left out for commit statuses, and runningCheckRuns counts every check run on the commit still going: no conclusion and a status of queued, in_progress, waiting, pending or requested. With requiredOnly, give only repo and branch: nothing is judged, and the answer is the repo, the branch and checks, the distinct status check names the branch requires before a merge from branch protection and rulesets combined, empty when it requires none, or a failure rather than a partial list"
     )]
-    public static async Task<PrChecksResponse> PrChecksAsync(
+    public static async Task<IPrChecksOutput> PrChecksAsync(
         [Description("The repository, as owner/name")] string repo,
         IPrChecksService service,
-        [Description("The pull request number; give exactly one of pr, sha or branch")] int? pr = null,
-        [Description("The full 40 character commit id; give exactly one of pr, sha or branch")] string? sha = null,
-        [Description("The branch name, whose head is judged; give exactly one of pr, sha or branch")]
+        [Description("The pull request number; give exactly one of pr, sha or branch, and not with requiredOnly")]
+            int? pr = null,
+        [Description(
+            "The full 40 character commit id; give exactly one of pr, sha or branch, and not with requiredOnly"
+        )]
+            string? sha = null,
+        [Description(
+            "The branch name, whose head is judged; give exactly one of pr, sha or branch. With requiredOnly, the branch whose required checks are listed"
+        )]
             string? branch = null,
-        [Description("Judge every check that reported, not only the required ones")] bool all = false,
+        [Description("Judge every check that reported, not only the required ones; not with requiredOnly")]
+            bool all = false,
+        [Description("List only the check names the branch requires, judging nothing; give only repo and branch")]
+            bool requiredOnly = false,
         CancellationToken cancellationToken = default
     )
     {
         try
         {
-            return await service.ReadAsync(
-                repository: repo,
-                pullRequest: pr,
-                sha: sha,
-                branch: branch,
-                all: all,
-                cancellationToken: cancellationToken
-            );
+            return requiredOnly
+                ? await service.ReadRequiredOnlyAsync(
+                    repository: repo,
+                    pullRequest: pr,
+                    sha: sha,
+                    branch: branch,
+                    all: all,
+                    cancellationToken: cancellationToken
+                )
+                : await service.ReadAsync(
+                    repository: repo,
+                    pullRequest: pr,
+                    sha: sha,
+                    branch: branch,
+                    all: all,
+                    cancellationToken: cancellationToken
+                );
         }
         catch (Exception exception)
             when (exception
@@ -360,31 +335,6 @@ public sealed class WorkflowMcpTools
                         or PrChecksUnreadableException
                         or ParameterValidationException
             )
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
-    [McpServerTool(Name = "commit_check_runs", Title = "Commit check runs", ReadOnly = true)]
-    [InModes(ToolModes.All)]
-    [Description(
-        "Lists every check run on a commit, all pages, as GitHub's default latest filter lists them, with each run's status, conclusion and app, and counts the runs still going: no conclusion and a status of queued, in_progress, waiting, pending or requested. Reads no branch rules and no commit statuses"
-    )]
-    public static async Task<CommitCheckRunsResponse> CommitCheckRunsAsync(
-        [Description("The repository, as owner/name")] string repo,
-        [Description("The full 40 character commit id")] string sha,
-        ICommitCheckRunsService service,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await service.ReadAsync(repository: repo, sha: sha, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception)
-            when (exception is CommitNotFoundException or PrChecksUnreadableException or ParameterValidationException)
         {
             // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
             // safe to return
@@ -568,16 +518,19 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "issue_view", Title = "Issue view", ReadOnly = true)]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Reads the title, state, labels, assignees, milestone and body of an issue, and on request every comment with its author association, last edit time and whole body"
+        "Reads the title, state, labels, assignees, milestone and body of an issue or pull request, and on request its comments, oldest first, keeping the most recent 100 that match the filters, each with its author association, last edit time and whole body, plus counts of the comments read, matched and omitted"
     )]
     public static async Task<IssueViewResponse> IssueViewAsync(
         [Description("The repository, as owner/name")] string repo,
-        [Description("The issue number")] int issue,
+        [Description("The issue or pull request number")] int issue,
         IIssueService service,
         [Description(
-            "Whether to also return every comment, oldest first, with its author, author association, creation and last edit times and whole, unmodified body; false when not given"
+            "Whether to also return the most recent 100 comments that match the filters, oldest first, with their author, author association, creation and last edit times and whole, unmodified body; false when not given, though giving since or author returns comments too"
         )]
             bool comments = false,
+        [Description("Only comments created at or after this UTC time, as yyyy-MM-ddTHH:mm:ssZ")] string? since = null,
+        [Description("Only comments by this author, as a login or app/<slug>; compared case-insensitively")]
+            string? author = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -587,43 +540,6 @@ public sealed class WorkflowMcpTools
                 repository: repo,
                 issue: issue,
                 includeComments: comments,
-                cancellationToken: cancellationToken
-            );
-        }
-        catch (Exception exception)
-            when (exception
-                    is IssueNotFoundException
-                        or IssueViewFailedException
-                        or IssueCommentsIncompleteException
-                        or ParameterValidationException
-            )
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
-    [McpServerTool(Name = "issue_comments", Title = "Issue comments", ReadOnly = true)]
-    [InModes(ToolModes.All | ToolModes.Issues)]
-    [Description(
-        "Reads the comments of an issue or pull request, oldest first, keeping the most recent 100 that match the filters"
-    )]
-    public static async Task<IssueComments> IssueCommentsAsync(
-        [Description("The repository, as owner/name")] string repo,
-        [Description("The issue or pull request number")] int issue,
-        IIssueService service,
-        [Description("Only comments created at or after this UTC time, as yyyy-MM-ddTHH:mm:ssZ")] string? since = null,
-        [Description("Only comments by this author, as a login or app/<slug>; compared case-insensitively")]
-            string? author = null,
-        CancellationToken cancellationToken = default
-    )
-    {
-        try
-        {
-            return await service.CommentsAsync(
-                repository: repo,
-                issue: issue,
                 since: since,
                 author: author,
                 cancellationToken: cancellationToken

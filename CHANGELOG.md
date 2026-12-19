@@ -28,6 +28,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - label_add, label_remove and label_create accept the repository's own labels - #220
 - Build - target linux-x64 only so restore no longer pulls linux-arm64 runtime packs
 - SDK - Updated DotNet SDK to 11.0.101
+- Consolidated overlapping MCP tools into surviving tools and removed the redundant ones
 ### Deprecated
 ### Removed
 ### Deployment Changes
