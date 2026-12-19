@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_required_checks", "closing_issue_labels", "code_search", "comment_add", "commit_check_runs", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_comments", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "ping", "pr_auto_merge_at", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_ready_at", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "release_view", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_required_checks", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "commit_check_runs", "fork_pr_create", "issue_add_sub_issue", "issue_close", "issue_comments", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "ping", "pr_auto_merge_at", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_ready_at", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "release_view", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_search", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -103,7 +103,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools in Issues mode; expects only the "body_check", "comment_add", "issue_add_sub_issue", "issue_comments", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_search", "issue_view", "label_add", "label_history", "label_list", "label_remove", "ping" and "workflow_status_history" tools
+### List tools in Issues mode; expects only the "body_check", "comment_add", "comment_edit", "comment_view", "issue_add_sub_issue", "issue_comments", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_search", "issue_view", "label_add", "label_history", "label_list", "label_remove", "ping" and "workflow_status_history" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 X-Mode: Issues
@@ -3623,6 +3623,152 @@ Accept: application/json, text/event-stream
       "pr": 87,
       "issue": 31,
       "body": "Posted from docs/mcp.http."
+    }
+  }
+}
+
+### Call the comment_view tool on an issue; expects the item, id, author, association, createdAt, updatedAt, url and full body of the comment
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 195,
+  "method": "tools/call",
+  "params": {
+    "name": "comment_view",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 31,
+      "commentId": "1234567890"
+    }
+  }
+}
+
+### Call the comment_view tool with a comment on another item; expects a tool error naming the "commentId" parameter
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 196,
+  "method": "tools/call",
+  "params": {
+    "name": "comment_view",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "pr": 87,
+      "commentId": "1234567890"
+    }
+  }
+}
+
+### Call the comment_view tool on a pull request in Issues mode; expects a tool error naming X-Mode Issues, and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+X-Mode: Issues
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 197,
+  "method": "tools/call",
+  "params": {
+    "name": "comment_view",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "pr": 87,
+      "commentId": "1234567890"
+    }
+  }
+}
+
+### Call the comment_edit tool on the caller's own comment; expects outcome "Edited" and a message, never the body
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 198,
+  "method": "tools/call",
+  "params": {
+    "name": "comment_edit",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 31,
+      "commentId": "1234567890",
+      "body": "## Summary\n\nEdited from docs/mcp.http."
+    }
+  }
+}
+
+### Call the comment_edit tool on another user's comment; edits nothing and expects outcome "Refused" and the message "comment refused: not the caller's comment"
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 199,
+  "method": "tools/call",
+  "params": {
+    "name": "comment_edit",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 31,
+      "commentId": "1234567891",
+      "body": "Edited from docs/mcp.http."
+    }
+  }
+}
+
+### Call the comment_edit tool with an approval keyword on line 3; edits nothing and expects outcome "Refused", rule "approval keyword", line 3
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 200,
+  "method": "tools/call",
+  "params": {
+    "name": "comment_edit",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 31,
+      "commentId": "1234567890",
+      "body": "## Summary\n\nLGTM"
+    }
+  }
+}
+
+### Call the comment_edit tool on a pull request in Issues mode; expects a tool error naming X-Mode Issues, and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+X-Mode: Issues
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 201,
+  "method": "tools/call",
+  "params": {
+    "name": "comment_edit",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "pr": 87,
+      "commentId": "1234567890",
+      "body": "Edited from docs/mcp.http."
     }
   }
 }

@@ -49,6 +49,8 @@ public sealed class ToolModeEndpointTests : TestBase
     [
         "body_check",
         "comment_add",
+        "comment_edit",
+        "comment_view",
         "issue_add_sub_issue",
         "issue_block",
         "issue_comments",

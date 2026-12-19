@@ -175,6 +175,8 @@ public static class GitHubSetup
     {
         return services
             .AddSingleton<ICommentAddService, CommentAddService>()
+            .AddSingleton<ICommentEditService, CommentEditService>()
+            .AddSingleton<ICommentViewService, CommentViewService>()
             .AddSingleton<ILabelService, LabelService>()
             .AddSingleton<IBlockService, BlockService>();
     }

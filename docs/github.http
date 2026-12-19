@@ -946,6 +946,30 @@ Content-Type: application/json
   "body": "## Summary\n\nPosted from docs/github.http."
 }
 
+### REST: a top-level comment on a pull request or an issue (comment_view; comment_edit reads it before editing)
+# issue_url names the item the comment belongs to, and its number must match the pr or issue given. A 404 means
+# the comment or the repository is missing.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/issues/comments/1234567890
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: replace the body of the caller's own top-level comment (comment_edit; never retried)
+# Sent only after the comment's author matched the caller's login from GET user. A 400, 401, 403, 404, 410 or
+# 422 means the comment was not edited; any other failure means it may have been edited, so check with
+# comment_view before trying again.
+PATCH {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/issues/comments/1234567890
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+Content-Type: application/json
+
+{
+  "body": "## Summary\n\nEdited from docs/github.http."
+}
+
 ### REST: a repository's workflow runs on a branch or commit, when no workflow is given (run_list)
 # One page only: per_page is the limit, at most 50. The filter is branch=<branch>, with the name URL-encoded, or
 # head_sha=<sha>; no event filter is set, so runs of every trigger are listed. Every run returned must match the
