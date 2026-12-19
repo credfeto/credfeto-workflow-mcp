@@ -69,6 +69,23 @@ internal static class PrChecksEvaluator
             .FirstOrDefault();
     }
 
+    public static PrChecksVerdict RunVerdict(string? conclusion)
+    {
+        return conclusion switch
+        {
+            null or "" => PrChecksVerdict.Pending,
+            CONCLUSION_SUCCESS or CONCLUSION_SKIPPED or CONCLUSION_NEUTRAL => PrChecksVerdict.Passed,
+            _ => PrChecksVerdict.Failed,
+        };
+    }
+
+    // A skipped run must not hide the failure or cancellation it follows, as a job skipped in a cancelled run is no pass
+    public static bool KeepsOlder(string? older, string? newer)
+    {
+        return StringComparer.Ordinal.Equals(x: newer, y: CONCLUSION_SKIPPED)
+            && !StringComparer.Ordinal.Equals(x: older, y: CONCLUSION_SKIPPED);
+    }
+
     // A check pinned to an app is only reported by that app's runs, but a status of the same name reports it in any state
     private static bool Reports(PrCheckEntry entry, RequiredCheck requirement)
     {
@@ -136,16 +153,6 @@ internal static class PrChecksEvaluator
         return id ?? throw new GitHubInvalidResponseException($"GitHub returned a {kind} without an id");
     }
 
-    private static PrChecksVerdict RunVerdict(string? conclusion)
-    {
-        return conclusion switch
-        {
-            null or "" => PrChecksVerdict.Pending,
-            CONCLUSION_SUCCESS or CONCLUSION_SKIPPED or CONCLUSION_NEUTRAL => PrChecksVerdict.Passed,
-            _ => PrChecksVerdict.Failed,
-        };
-    }
-
     private static PrChecksVerdict StatusVerdict(string? state)
     {
         return state switch
@@ -167,14 +174,9 @@ internal static class PrChecksEvaluator
         ];
     }
 
-    // A skipped run must not hide the failure or cancellation it follows, as a job skipped in a cancelled run is no pass
     private static PrCheckEntry Newer(PrCheckEntry current, PrCheckEntry next)
     {
-        return
-            IsConclusion(entry: next, conclusion: CONCLUSION_SKIPPED)
-            && !IsConclusion(entry: current, conclusion: CONCLUSION_SKIPPED)
-            ? current
-            : next;
+        return KeepsOlder(older: current.Conclusion, newer: next.Conclusion) ? current : next;
     }
 
     // A run cancelled by a concurrency group has not failed while the run that replaced it is still going

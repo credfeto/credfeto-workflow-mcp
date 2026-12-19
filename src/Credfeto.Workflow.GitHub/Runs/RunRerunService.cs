@@ -15,6 +15,7 @@ using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Models;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Json;
+using Credfeto.Workflow.GitHub.Validation;
 
 namespace Credfeto.Workflow.GitHub.Runs;
 
@@ -357,22 +358,11 @@ public sealed class RunRerunService : IRunRerunService
 
     private static string ValidBaseBranch(string? branch)
     {
-        if (string.IsNullOrEmpty(branch))
-        {
-            throw new GitHubInvalidResponseException("GitHub returned no branch to read the required checks of");
-        }
-
-        try
-        {
-            return GitHubNames.Branch(value: branch, parameterName: nameof(branch));
-        }
-        catch (ParameterValidationException exception)
-        {
-            throw new GitHubInvalidResponseException(
-                message: "GitHub returned an invalid branch to read the required checks of",
-                innerException: exception
-            );
-        }
+        return GitHubResponseValues.Branch(
+            branch: branch,
+            missingMessage: "GitHub returned no branch to read the required checks of",
+            invalidMessage: "GitHub returned an invalid branch to read the required checks of"
+        );
     }
 
     private async ValueTask<RequiredCheck?> FirstNeverRanAsync(

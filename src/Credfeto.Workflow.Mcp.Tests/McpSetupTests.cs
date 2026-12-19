@@ -99,6 +99,7 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IBodyCheckService>()
             .AddMockedService<IPrChecksService>()
             .AddMockedService<ICommitCheckRunsService>()
+            .AddMockedService<IPrPostMergeRunsService>()
             .AddMockedService<IPrChecksWaitService>()
             .AddMockedService<IClosingIssueLabelsService>()
             .AddMockedService<IWorkflowStatusCheckService>()

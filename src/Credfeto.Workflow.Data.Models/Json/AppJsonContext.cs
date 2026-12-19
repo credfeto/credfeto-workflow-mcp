@@ -38,6 +38,7 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(PrDiffResult))]
 [JsonSerializable(typeof(PrEditResult))]
 [JsonSerializable(typeof(PrFinaliseDependencyResult))]
+[JsonSerializable(typeof(PrPostMergeRunsResponse))]
 [JsonSerializable(typeof(PrHandOffResult))]
 [JsonSerializable(typeof(PrTakeBackResult))]
 [JsonSerializable(typeof(PrReadyAtResponse))]

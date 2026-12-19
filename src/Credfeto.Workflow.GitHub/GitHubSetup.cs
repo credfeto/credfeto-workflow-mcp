@@ -243,7 +243,8 @@ public static class GitHubSetup
             .AddSingleton<IPrChecksWaitService, PrChecksWaitService>()
             .AddSingleton<IPrReadyAtService, PrReadyAtService>()
             .AddSingleton<IPrAutoMergeAtService, PrAutoMergeAtService>()
-            .AddSingleton<IPrStatusService, PrStatusService>();
+            .AddSingleton<IPrStatusService, PrStatusService>()
+            .AddSingleton<IPrPostMergeRunsService, PrPostMergeRunsService>();
     }
 
     // The signed URL is its own credential, so no token handler is added and every header is redacted from logs
