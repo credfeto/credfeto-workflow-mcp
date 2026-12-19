@@ -330,6 +330,30 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void CommentEditServiceShouldBeRegistered()
+    {
+        this.RequireService<ICommentEditService>();
+    }
+
+    [Fact]
+    public void CommentEditServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<ICommentEditService, CommentEditService>();
+    }
+
+    [Fact]
+    public void CommentViewServiceShouldBeRegistered()
+    {
+        this.RequireService<ICommentViewService>();
+    }
+
+    [Fact]
+    public void CommentViewServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<ICommentViewService, CommentViewService>();
+    }
+
+    [Fact]
     public void LabelServiceShouldBeRegistered()
     {
         this.RequireService<ILabelService>();

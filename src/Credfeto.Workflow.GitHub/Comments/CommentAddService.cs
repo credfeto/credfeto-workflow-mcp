@@ -1,35 +1,19 @@
 using System;
 using System.Globalization;
 using System.Net.Http;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
-using Credfeto.Workflow.GitHub.BodyRules;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
-using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
-using Credfeto.Workflow.GitHub.Interfaces.Models;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Issues;
 using Credfeto.Workflow.GitHub.Json;
-using Credfeto.Workflow.GitHub.Leaks;
-using Credfeto.Workflow.GitHub.Validation;
 
 namespace Credfeto.Workflow.GitHub.Comments;
 
-public sealed partial class CommentAddService : ICommentAddService
+public sealed class CommentAddService : ICommentAddService
 {
-    private const string APPROVAL_KEYWORD_RULE = "approval keyword";
-
-    private const string EMPTY_BODY = "the body is empty";
-
-    private const string PR_PARAMETER = "pr";
-
-    private const string ISSUE_PARAMETER = "issue";
-
-    private const int REGEX_TIMEOUT_MILLISECONDS = 1000;
-
     private readonly ILeakChecker _leakChecker;
 
     private readonly IGitHubRestClient _restClient;
@@ -51,9 +35,9 @@ public sealed partial class CommentAddService : ICommentAddService
         // Every argument is validated before the first GitHub call, so invalid input never costs one and is reported
         // as such rather than as a GitHub failure
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
-        int number = TargetNumber(pullRequest: pullRequest, issue: issue);
+        int number = CommentArguments.TargetNumber(pullRequest: pullRequest, issue: issue);
 
-        CheckBodyIsVisible(body);
+        CommentArguments.CheckBodyIsVisible(body);
 
         return this.CheckAndPostAsync(
             validRepository: validRepository,
@@ -71,8 +55,8 @@ public sealed partial class CommentAddService : ICommentAddService
     )
     {
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
-        int number = IssueNumber(issue);
-        CheckBodyIsVisible(body);
+        int number = CommentArguments.IssueNumber(issue);
+        CommentArguments.CheckBodyIsVisible(body);
 
         return this.CheckIssueAndPostAsync(
             validRepository: validRepository,
@@ -82,25 +66,6 @@ public sealed partial class CommentAddService : ICommentAddService
         );
     }
 
-    // Whitespace and invisible characters alone would show as an empty comment on GitHub
-    private static void CheckBodyIsVisible(string body)
-    {
-        if (!TitleValidator.HasVisibleText(body))
-        {
-            throw new ParameterValidationException(EMPTY_BODY) { ParameterName = nameof(body), Rule = EMPTY_BODY };
-        }
-    }
-
-    private static int IssueNumber(int? issue)
-    {
-        return issue switch
-        {
-            null => throw ParameterValidationException.For(parameterName: ISSUE_PARAMETER, rule: "must be given"),
-            > 0 => issue.Value,
-            _ => throw ParameterValidationException.For(parameterName: ISSUE_PARAMETER, rule: "must be above 0"),
-        };
-    }
-
     private async ValueTask<CommentAddResult> CheckIssueAndPostAsync(
         string validRepository,
         int number,
@@ -108,57 +73,34 @@ public sealed partial class CommentAddService : ICommentAddService
         CancellationToken cancellationToken
     )
     {
-        string issueNumber = number.ToString(CultureInfo.InvariantCulture);
-        IssueResponse response;
+        bool isPullRequest;
 
         try
         {
-            response = await this._restClient.GetAsync(
-                relativeUri: $"repos/{validRepository}/issues/{issueNumber}",
-                responseTypeInfo: GitHubJsonContext.Default.IssueResponse,
+            isPullRequest = await CommentOnItem.IsPullRequestAsync(
+                restClient: this._restClient,
+                validRepository: validRepository,
+                number: number,
                 cancellationToken: cancellationToken
             );
         }
-        catch (Exception exception) when (exception is GitHubInvalidResponseException or HttpRequestException)
+        catch (Exception exception) when (CommentOnItem.IsGitHubFailure(exception))
         {
             // Nothing has been sent that could create a comment, so whatever went wrong it was not posted
             return Failed(
                 outcome: CommentAddOutcome.NotPosted,
-                message: $"could not check that {validRepository}#{issueNumber} is an issue, so the comment was not posted: {GitHubHttpFailure.Describe(exception)}"
+                message: $"could not check that {validRepository}#{number.ToString(CultureInfo.InvariantCulture)} is an issue, so the comment was not posted: {GitHubHttpFailure.Describe(exception)}"
             );
         }
 
-        return IssueKind.IsPullRequest(issue: number, response: response)
-            ? throw ParameterValidationException.For(
-                parameterName: ISSUE_PARAMETER,
-                rule: "must be an issue, not a pull request"
-            )
+        return isPullRequest
+            ? throw CommentArguments.NotAnIssue()
             : await this.CheckAndPostAsync(
                 validRepository: validRepository,
                 number: number,
                 body: body,
                 cancellationToken: cancellationToken
             );
-    }
-
-    // A pull request's conversation comments are issue comments, so either names the same number space
-    private static int TargetNumber(int? pullRequest, int? issue)
-    {
-        if (pullRequest.HasValue == issue.HasValue)
-        {
-            throw ParameterValidationException.For(
-                parameterName: PR_PARAMETER,
-                rule: "exactly one of pr or issue must be given"
-            );
-        }
-
-        (int number, string parameterName) = pullRequest is { } pullRequestNumber
-            ? (pullRequestNumber, PR_PARAMETER)
-            : (issue.GetValueOrDefault(), ISSUE_PARAMETER);
-
-        return number > 0
-            ? number
-            : throw ParameterValidationException.For(parameterName: parameterName, rule: "must be above 0");
     }
 
     private async ValueTask<CommentAddResult> CheckAndPostAsync(
@@ -168,23 +110,16 @@ public sealed partial class CommentAddService : ICommentAddService
         CancellationToken cancellationToken
     )
     {
-        LeakRefusal? leak = this._leakChecker.CheckBody(body)
-            ?? await this._leakChecker.CheckRepositoryReferencesAsync(
-                repository: validRepository,
-                subject: LeakSubject.BODY,
-                text: body,
-                cancellationToken: cancellationToken
-            );
+        CommentBodyRefusal? refusal = await CommentArguments.CheckBodyAsync(
+            leakChecker: this._leakChecker,
+            validRepository: validRepository,
+            body: body,
+            cancellationToken: cancellationToken
+        );
 
-        if (leak is not null)
+        if (refusal is not null)
         {
-            return Refused(rule: LeakRuleNames.Name(leak.Rule), lineNumber: leak.LineNumber);
-        }
-
-        // Such a comment could be read as a human approving a plan; quoting a human's own words is allowed
-        if (ApprovalKeywordMatcher.FindFirstKeywordLine(body) is { } approval)
-        {
-            return Refused(rule: APPROVAL_KEYWORD_RULE, lineNumber: approval.LineNumber);
+            return Refused(rule: refusal.Rule, lineNumber: refusal.LineNumber);
         }
 
         return await this.PostAsync(
@@ -223,7 +158,7 @@ public sealed partial class CommentAddService : ICommentAddService
                 message: $"could not post the comment on {reference}: {GitHubHttpFailure.Describe(exception)}"
             );
         }
-        catch (Exception exception) when (exception is GitHubInvalidResponseException or HttpRequestException)
+        catch (Exception exception) when (CommentOnItem.IsGitHubFailure(exception))
         {
             // The request was sent and never retried, so GitHub may have stored the comment without the answer arriving
             return Failed(
@@ -236,7 +171,7 @@ public sealed partial class CommentAddService : ICommentAddService
         // either form is accepted whichever was asked for
         if (
             !CreatedItemUrl.TryParse(
-                pattern: CommentUrl(),
+                pattern: CommentUrls.Html(),
                 url: posted.HtmlUrl ?? string.Empty,
                 out Uri? url,
                 out int urlNumber
@@ -279,11 +214,4 @@ public sealed partial class CommentAddService : ICommentAddService
     {
         return new(Outcome: outcome, Message: message, Url: null, Rule: null, LineNumber: null);
     }
-
-    [GeneratedRegex(
-        pattern: @"^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(pull|issues)/(?<number>[0-9]+)#issuecomment-[0-9]+\z",
-        options: RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: REGEX_TIMEOUT_MILLISECONDS
-    )]
-    private static partial Regex CommentUrl();
 }

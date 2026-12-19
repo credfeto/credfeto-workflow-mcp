@@ -7,6 +7,7 @@ using Credfeto.Workflow.GitHub.Board.Provisioning;
 using Credfeto.Workflow.GitHub.Branches;
 using Credfeto.Workflow.GitHub.Checks;
 using Credfeto.Workflow.GitHub.ClosingIssues;
+using Credfeto.Workflow.GitHub.Comments;
 using Credfeto.Workflow.GitHub.Dependabot;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Issues;
@@ -76,6 +77,7 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(IssueCommentResponse[]))]
 [JsonSerializable(typeof(IssueCommentResponse))]
 [JsonSerializable(typeof(IssueCommentCreateRequest))]
+[JsonSerializable(typeof(CommentEditRequest))]
 [JsonSerializable(typeof(IssueCloseRequest))]
 [JsonSerializable(typeof(IssueReopenRequest))]
 [JsonSerializable(typeof(IssueCreateRequest))]

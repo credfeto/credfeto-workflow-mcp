@@ -11,5 +11,6 @@ internal sealed record IssueCommentResponse(
     [property: JsonPropertyName("created_at")] string? CreatedAt,
     [property: JsonPropertyName("html_url")] string? HtmlUrl,
     [property: JsonPropertyName("body")] string? Body,
-    [property: JsonPropertyName("updated_at")] string? UpdatedAt
+    [property: JsonPropertyName("updated_at")] string? UpdatedAt,
+    [property: JsonPropertyName("issue_url")] string? IssueUrl
 );

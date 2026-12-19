@@ -19,6 +19,8 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [
         "body_check",
         "comment_add",
+        "comment_edit",
+        "comment_view",
         "issue_add_sub_issue",
         "issue_block",
         "issue_comments",
@@ -176,6 +178,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("release_list")]
     [InlineData("repo_view")]
     [InlineData("auth_status")]
+    [InlineData("comment_view")]
     public void ReadingToolsMustBeReadOnly(string name)
     {
         McpServerTool tool = this.GetTool(name);
@@ -1039,6 +1042,50 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void CommentViewTakesRepoAndCommentIdAndOptionalTarget()
+    {
+        JsonElement schema = this.GetTool("comment_view").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["commentId", "issue", "pr", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["commentId", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void CommentEditTakesRepoAndCommentIdAndBodyAndOptionalTarget()
+    {
+        JsonElement schema = this.GetTool("comment_edit").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["body", "commentId", "issue", "pr", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["body", "commentId", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void CommentEditWithoutArgumentsNamesEveryMissingParameter()
+    {
+        ToolArgumentCatalog catalog = this.ServiceProvider.GetRequiredService<ToolArgumentCatalog>();
+
+        Assert.Equal(
+            expected:
+            [
+                "Missing required parameter body",
+                "Missing required parameter commentId",
+                "Missing required parameter repo",
+            ],
+            actual: catalog.ProblemsWith(name: "comment_edit", argumentNames: [])
+        );
+    }
+
+    [Fact]
+    public void CommentEditIsAnIdempotentNonDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("comment_edit");
+
+        Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "comment_edit writes a comment");
+        Assert.False(tool.ProtocolTool.Annotations?.DestructiveHint, userMessage: "comment_edit is not destructive");
+        Assert.True(tool.ProtocolTool.Annotations?.IdempotentHint, userMessage: "comment_edit is idempotent");
+    }
+
+    [Fact]
     public void BranchCompareTakesRepoBaseAndHead()
     {
         JsonElement schema = this.GetTool("branch_compare").ProtocolTool.InputSchema;
@@ -1268,6 +1315,8 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IPrReviewCommentService>()
             .AddMockedService<IPrDiffService>()
             .AddMockedService<ICommentAddService>()
+            .AddMockedService<ICommentEditService>()
+            .AddMockedService<ICommentViewService>()
             .AddMockedService<IBodyCheckService>()
             .AddMockedService<IPrChecksService>()
             .AddMockedService<ICommitCheckRunsService>()

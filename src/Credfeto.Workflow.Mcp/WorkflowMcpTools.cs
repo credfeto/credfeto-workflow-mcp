@@ -1987,6 +1987,171 @@ public sealed class WorkflowMcpTools
             : service.AddToIssueAsync(repository: repo, issue: issue, body: body, cancellationToken: cancellationToken);
     }
 
+    [McpServerTool(Name = "comment_view", Title = "Comment view", ReadOnly = true)]
+    [InModes(ToolModes.All | ToolModes.Issues)]
+    [Description(
+        "Returns one top-level comment on a pull request or an issue by its id: the item, id, author, author association, when it was created and last updated (ISO-8601), its URL and its whole body. Refused when the comment is on a different issue or pull request from the one given. Not found when no comment has that id, distinct from a comment that could not be read"
+    )]
+    public static async Task<CommentViewResult> CommentViewAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The id of the comment, as in the #issuecomment- part of its URL")] string commentId,
+        ICommentViewService service,
+        IRequestToolMode toolMode,
+        [Description(
+            "The pull request the comment is on; give exactly one of pr or issue. Refused in X-Mode Issues, which only reads comments on issues"
+        )]
+            int? pr = null,
+        [Description(
+            "The issue the comment is on; give exactly one of pr or issue. In X-Mode Issues a pull request number is refused"
+        )]
+            int? issue = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return toolMode.Current == ToolModes.Issues
+                ? await ViewIssueOnlyCommentAsync(
+                    repo: repo,
+                    commentId: commentId,
+                    service: service,
+                    pr: pr,
+                    issue: issue,
+                    cancellationToken: cancellationToken
+                )
+                : await service.ViewAsync(
+                    repository: repo,
+                    commentId: commentId,
+                    pullRequest: pr,
+                    issue: issue,
+                    cancellationToken: cancellationToken
+                );
+        }
+        catch (Exception exception)
+            when (exception is CommentNotFoundException or CommentViewFailedException or ParameterValidationException)
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    // Issues mode must not reach pull requests, so a pull request target is refused here and an issue number that
+    // turns out to be a pull request is refused by the service before the comment is read
+    private static ValueTask<CommentViewResult> ViewIssueOnlyCommentAsync(
+        string repo,
+        string commentId,
+        ICommentViewService service,
+        int? pr,
+        int? issue,
+        CancellationToken cancellationToken
+    )
+    {
+        return pr.HasValue
+            ? throw new McpException(
+                "comment_view cannot read a comment on a pull request in "
+                    + ToolModeHeader.Name
+                    + " Issues; give an issue number"
+            )
+            : service.ViewOnIssueAsync(
+                repository: repo,
+                commentId: commentId,
+                issue: issue,
+                cancellationToken: cancellationToken
+            );
+    }
+
+    // Idempotent: editing a comment to the body it already has leaves it as it was
+    [McpServerTool(
+        Name = "comment_edit",
+        Title = "Comment edit",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true
+    )]
+    [InModes(ToolModes.All | ToolModes.Issues)]
+    [Description(
+        "Replaces the body of one of the caller's own top-level comments on a pull request or an issue and returns its URL, refusing a body that fails the leak check or carries an approval keyword outside a Markdown quote, a comment on a different issue or pull request from the one given, a comment written by someone else, and a plan comment; returns the outcome Edited, Refused with the rule and line, NotEdited or MayHaveBeenEdited"
+    )]
+    public static async Task<CommentEditResult> CommentEditAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The id of the comment, as in the #issuecomment- part of its URL")] string commentId,
+        [Description("The new comment text, in Markdown, which replaces the whole body")] string body,
+        ICommentEditService service,
+        IRequestToolMode toolMode,
+        [Description(
+            "The pull request the comment is on; give exactly one of pr or issue. Refused in X-Mode Issues, which only edits comments on issues"
+        )]
+            int? pr = null,
+        [Description(
+            "The issue the comment is on; give exactly one of pr or issue. In X-Mode Issues a pull request number is refused"
+        )]
+            int? issue = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return toolMode.Current == ToolModes.Issues
+                ? await EditIssueOnlyCommentAsync(
+                    repo: repo,
+                    commentId: commentId,
+                    body: body,
+                    service: service,
+                    pr: pr,
+                    issue: issue,
+                    cancellationToken: cancellationToken
+                )
+                : await service.EditAsync(
+                    repository: repo,
+                    commentId: commentId,
+                    pullRequest: pr,
+                    issue: issue,
+                    body: body,
+                    cancellationToken: cancellationToken
+                );
+        }
+        catch (Exception exception)
+            when (exception
+                    is ParameterValidationException
+                        or RepositoryNotFoundException
+                        or RepositoryVisibilityLookupFailedException
+                        or LeakCheckFailedException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never the body or upstream detail,
+            // so it is safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    // Issues mode must not reach pull requests, so a pull request target is refused here and an issue number that
+    // turns out to be a pull request is refused by the service before anything is written
+    private static ValueTask<CommentEditResult> EditIssueOnlyCommentAsync(
+        string repo,
+        string commentId,
+        string body,
+        ICommentEditService service,
+        int? pr,
+        int? issue,
+        CancellationToken cancellationToken
+    )
+    {
+        return pr.HasValue
+            ? throw new McpException(
+                "comment_edit cannot edit a comment on a pull request in "
+                    + ToolModeHeader.Name
+                    + " Issues; give an issue number"
+            )
+            : service.EditOnIssueAsync(
+                repository: repo,
+                commentId: commentId,
+                issue: issue,
+                body: body,
+                cancellationToken: cancellationToken
+            );
+    }
+
     // Not idempotent: a call for a branch with no open pull request creates one
     [McpServerTool(
         Name = "pr_create",
