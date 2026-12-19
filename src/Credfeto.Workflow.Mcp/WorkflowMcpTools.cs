@@ -777,39 +777,10 @@ public sealed class WorkflowMcpTools
         }
     }
 
-    [McpServerTool(Name = "release_view", Title = "Release view", ReadOnly = true)]
-    [InModes(ToolModes.All)]
-    [Description(
-        "Returns a repository's latest release: its tag, when it was published (ISO-8601), its web page URL and its name, which is empty when the release has none. The release notes are not returned. Not found when the repository has no latest release, distinct from a repository that does not exist or cannot be seen"
-    )]
-    public static async Task<ReleaseViewResult> ReleaseViewAsync(
-        [Description("The repository, as owner/name")] string repo,
-        IReleaseService service,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await service.ViewLatestAsync(repository: repo, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception)
-            when (exception
-                    is ReleaseNotFoundException
-                        or RepositoryNotFoundException
-                        or ReleaseViewFailedException
-                        or ParameterValidationException
-            )
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
     [McpServerTool(Name = "release_list", Title = "Release list", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Lists a repository's published releases, drafts excluded, newest first by publish time (ISO-8601) and then by tag, with each release's tag, publish time, latest and pre-release flags and name, which is - when the release has none. The release notes are not returned. More than 1000 releases is refused rather than listed in part"
+        "Lists a repository's published releases, drafts excluded, newest first by publish time (ISO-8601) and then by tag, with each release's tag, publish time, latest and pre-release flags, web page URL and name, which is - when the release has none. The release notes are not returned. More than 1000 releases is refused rather than listed in part"
     )]
     public static async Task<ReleaseListResponse> ReleaseListAsync(
         [Description("The repository, as owner/name")] string repo,

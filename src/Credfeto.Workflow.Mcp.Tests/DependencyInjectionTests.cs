@@ -106,6 +106,18 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void TheReleaseViewToolIsNotRegisteredWhileReleaseListIs()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "release_view", collection: names, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "release_list", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void EveryToolDeclaresItsModesAndIsAvailableWithoutAMode()
     {
         foreach (McpServerTool tool in this.ServiceProvider.GetServices<McpServerTool>())
@@ -214,7 +226,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("run_view")]
     [InlineData("run_log")]
     [InlineData("tag_view")]
-    [InlineData("release_view")]
     [InlineData("release_list")]
     [InlineData("repo_view")]
     [InlineData("auth_status")]
@@ -417,15 +428,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
 
         Assert.Equal(expected: ["repo", "tag"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["repo", "tag"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void ReleaseViewTakesRepo()
-    {
-        JsonElement schema = this.GetTool("release_view").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["repo"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
     }
 
     [Fact]

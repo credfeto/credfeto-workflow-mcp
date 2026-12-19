@@ -161,7 +161,6 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(GlobalAdvisoryResponse))]
 [JsonSerializable(typeof(GitRefResponse))]
 [JsonSerializable(typeof(GitTagResponse))]
-[JsonSerializable(typeof(GitHubRelease))]
 [JsonSerializable(typeof(ReleaseListQueryVariables))]
 [JsonSerializable(typeof(ReleaseListQueryData))]
 [JsonSerializable(typeof(AuthenticatedUserResponse))]

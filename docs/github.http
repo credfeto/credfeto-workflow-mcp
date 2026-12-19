@@ -796,30 +796,13 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: a repository's latest release (release_view)
-# Only tag_name, published_at, html_url and name are read; the release notes (body) are ignored. A release without
-# a tag_name or an absolute http(s) html_url is refused. Control characters in the read fields are replaced with spaces.
-# A 404 means there is no latest release or the repository is missing, which the repository read below tells apart.
-GET {{apiBaseUrl}}repos/actions/checkout/releases/latest
-Authorization: Bearer {{token}}
-Accept: application/vnd.github+json
-X-GitHub-Api-Version: 2026-03-10
-User-Agent: credfeto-workflow-mcp
-
-### REST: whether the repository exists after the latest release answered 404 (release_view)
-# A 404 here means the repository is missing or hidden; any success means the repository has no latest release.
-GET {{apiBaseUrl}}repos/octocat/Hello-World
-Authorization: Bearer {{token}}
-Accept: application/vnd.github+json
-X-GitHub-Api-Version: 2026-03-10
-User-Agent: credfeto-workflow-mcp
-
 ### GraphQL: a repository's releases, 100 a page (release_list)
 # The release notes (description) are never asked for. Drafts are left out of the result, and the releases are
 # sorted by publishedAt, then tag, both descending as ordinal text. Follow pageInfo.endCursor as "c" while
 # hasNextPage is true, reading no more pages than totalCount allows; more than 1000 non-draft releases is refused.
 # An error saying "Could not resolve to a Repository", or a null repository, means the repository is missing or the
-# caller cannot see it. Control characters in the read fields are replaced with spaces.
+# caller cannot see it. Control characters in the read fields are replaced with spaces. A published release without
+# an absolute http(s) url is refused.
 POST {{apiBaseUrl}}graphql
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json
@@ -828,7 +811,7 @@ User-Agent: credfeto-workflow-mcp
 Content-Type: application/json
 
 {
-  "query": "query($o:String!,$r:String!,$c:String){repository(owner:$o,name:$r){releases(first:100,after:$c,orderBy:{field:CREATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{tagName name isDraft isPrerelease isLatest publishedAt}}}}",
+  "query": "query($o:String!,$r:String!,$c:String){repository(owner:$o,name:$r){releases(first:100,after:$c,orderBy:{field:CREATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{tagName name isDraft isPrerelease isLatest publishedAt url}}}}",
   "variables": {
     "o": "actions",
     "r": "checkout",

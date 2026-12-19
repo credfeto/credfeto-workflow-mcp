@@ -37,6 +37,7 @@ public sealed class WorkflowMcpReleaseListToolsTests : TestBase
                     PublishedAt: "2026-11-17T09:39:14Z",
                     IsLatest: true,
                     IsPrerelease: false,
+                    Url: new("https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v1.2.3"),
                     Name: "Release 1.2.3"
                 ),
             ]

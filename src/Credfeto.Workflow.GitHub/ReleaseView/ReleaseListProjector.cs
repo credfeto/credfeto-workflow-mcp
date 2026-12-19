@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using Credfeto.Workflow.Data.Models.Models;
+using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.PullRequests;
 
@@ -41,8 +43,20 @@ internal static class ReleaseListProjector
                 ?? throw new GitHubInvalidResponseException("GitHub returned a release without a latest flag"),
             IsPrerelease: node.IsPrerelease
                 ?? throw new GitHubInvalidResponseException("GitHub returned a release without a pre-release flag"),
+            Url: ReleaseUrl(node.Url),
             Name: Name(node.Name)
         );
+    }
+
+    // The link is handed to the caller to open, so only an absolute web address is accepted
+    private static Uri ReleaseUrl(string? url)
+    {
+        return
+            url is not null
+            && Uri.TryCreate(uriString: url, uriKind: UriKind.Absolute, out Uri? parsed)
+            && UriSchemes.IsHttp(parsed)
+            ? parsed
+            : throw new GitHubInvalidResponseException("GitHub returned a release without a valid link");
     }
 
     private static string Required(string? value, string message)

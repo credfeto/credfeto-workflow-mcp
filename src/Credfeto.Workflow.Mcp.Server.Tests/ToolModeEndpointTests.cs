@@ -201,6 +201,18 @@ public sealed class ToolModeEndpointTests : TestBase
         Assert.Contains(expected: "pr_status", collection: tools, comparer: StringComparer.Ordinal);
     }
 
+    // release_list gives each release's URL and which one is the latest, so it replaced release_view
+    [Theory]
+    [InlineData(null)]
+    [InlineData("All")]
+    public async Task TheReleaseViewToolIsNotListedWhileReleaseListIsAsync(string? mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        Assert.DoesNotContain(expected: "release_view", collection: tools, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "release_list", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
     [Fact]
     public async Task ThePingToolCannotBeCalledAsync()
     {
