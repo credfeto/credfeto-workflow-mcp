@@ -16,4 +16,4 @@ public sealed record PrChecksResponse(
     int NotReported,
     int RunningCheckRuns,
     IReadOnlyList<PrCheckResult> Checks
-);
+) : IPrChecksOutput;

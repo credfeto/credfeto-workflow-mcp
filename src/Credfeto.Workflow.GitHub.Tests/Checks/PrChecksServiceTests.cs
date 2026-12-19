@@ -54,6 +54,118 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
         Assert.Equal(expected: "exactly one of pr, sha or branch must be given", actual: exception.Rule);
     }
 
+    [Fact]
+    public async Task ReadRequiredOnlyAsyncReturnsTheBranchRequiredCheckNamesWithoutJudgingAnythingAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Respond();
+        BranchRequiredChecksResponse expected = new(Repo: REPOSITORY, Branch: "main", Checks: ["build", "lint"]);
+        IRequiredChecksReader reader = RequiredNamesReader(expected);
+
+        BranchRequiredChecksResponse actual = await this.ReadRequiredOnlyAsync(
+            upstream: upstream,
+            reader: reader,
+            repository: REPOSITORY,
+            pullRequest: null,
+            sha: null,
+            branch: "main",
+            all: false
+        );
+
+        Assert.Same(expected: expected, actual: actual);
+        Assert.Empty(upstream.Requests);
+        await reader
+            .DidNotReceiveWithAnyArgs()
+            .ReadRequiredChecksAsync(
+                repository: default!,
+                branch: default!,
+                cancellationToken: this.CancellationToken()
+            );
+        await reader
+            .DidNotReceiveWithAnyArgs()
+            .ReadBranchAsync(repository: default!, branch: default!, cancellationToken: this.CancellationToken());
+    }
+
+    [Fact]
+    public async Task ReadRequiredOnlyAsyncPassesOnTheReadersFailureAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Respond();
+        BranchNotFoundException failure = new("the branch main was not found in " + REPOSITORY);
+        IRequiredChecksReader reader = GetSubstitute<IRequiredChecksReader>();
+        Configure(
+            call: reader.ReadRequiredCheckNamesAsync(
+                repository: REPOSITORY,
+                branch: "main",
+                cancellationToken: Arg.Any<CancellationToken>()
+            ),
+            result: ValueTask.FromException<BranchRequiredChecksResponse>(failure)
+        );
+
+        BranchNotFoundException exception = await Assert.ThrowsAsync<BranchNotFoundException>(() =>
+            this.ReadRequiredOnlyAsync(
+                    upstream: upstream,
+                    reader: reader,
+                    repository: REPOSITORY,
+                    pullRequest: null,
+                    sha: null,
+                    branch: "main",
+                    all: false
+                )
+                .AsTask()
+        );
+
+        Assert.Same(expected: failure, actual: exception);
+    }
+
+    [Theory]
+    [InlineData(1, null, false)]
+    [InlineData(null, SHA, false)]
+    [InlineData(null, null, true)]
+    public async Task ReadRequiredOnlyAsyncRejectsAnythingButABranchAsync(int? pullRequest, string? sha, bool all)
+    {
+        ParameterValidationException exception = await this.AssertRequiredOnlyInvalidAsync(
+            repository: REPOSITORY,
+            pullRequest: pullRequest,
+            sha: sha,
+            branch: "main",
+            all: all
+        );
+
+        Assert.Equal(expected: "requiredOnly", actual: exception.ParameterName);
+        Assert.Equal(
+            expected: "only a branch can be given with requiredOnly, not pr, sha or all",
+            actual: exception.Rule
+        );
+    }
+
+    [Fact]
+    public async Task ReadRequiredOnlyAsyncRejectsAMissingBranchAsync()
+    {
+        ParameterValidationException exception = await this.AssertRequiredOnlyInvalidAsync(
+            repository: REPOSITORY,
+            pullRequest: null,
+            sha: null,
+            branch: null,
+            all: false
+        );
+
+        Assert.Equal(expected: "branch", actual: exception.ParameterName);
+        Assert.Equal(expected: "must be given with requiredOnly", actual: exception.Rule);
+    }
+
+    [Fact]
+    public async Task ReadRequiredOnlyAsyncRejectsAnInvalidRepositoryBeforeTheTargetAsync()
+    {
+        ParameterValidationException exception = await this.AssertRequiredOnlyInvalidAsync(
+            repository: "not-a-repository",
+            pullRequest: 1,
+            sha: null,
+            branch: null,
+            all: false
+        );
+
+        Assert.Equal(expected: "repository", actual: exception.ParameterName);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
@@ -1323,6 +1435,74 @@ public sealed class PrChecksServiceTests : GitHubClientTestBase
                 all: all,
                 cancellationToken: this.CancellationToken()
             );
+    }
+
+    private async Task<ParameterValidationException> AssertRequiredOnlyInvalidAsync(
+        string repository,
+        int? pullRequest,
+        string? sha,
+        string? branch,
+        bool all
+    )
+    {
+        using RecordingHttpMessageHandler upstream = Respond();
+        IRequiredChecksReader reader = GetSubstitute<IRequiredChecksReader>();
+
+        ParameterValidationException exception = await Assert.ThrowsAsync<ParameterValidationException>(() =>
+            this.ReadRequiredOnlyAsync(
+                    upstream: upstream,
+                    reader: reader,
+                    repository: repository,
+                    pullRequest: pullRequest,
+                    sha: sha,
+                    branch: branch,
+                    all: all
+                )
+                .AsTask()
+        );
+
+        Assert.Empty(upstream.Requests);
+        await reader
+            .DidNotReceiveWithAnyArgs()
+            .ReadRequiredCheckNamesAsync(repository: default!, branch: default!, cancellationToken: default);
+
+        return exception;
+    }
+
+    private ValueTask<BranchRequiredChecksResponse> ReadRequiredOnlyAsync(
+        RecordingHttpMessageHandler upstream,
+        IRequiredChecksReader reader,
+        string repository,
+        int? pullRequest,
+        string? sha,
+        string? branch,
+        bool all
+    )
+    {
+        return this.CreateService(upstream: upstream, reader: reader)
+            .ReadRequiredOnlyAsync(
+                repository: repository,
+                pullRequest: pullRequest,
+                sha: sha,
+                branch: branch,
+                all: all,
+                cancellationToken: this.CancellationToken()
+            );
+    }
+
+    private static IRequiredChecksReader RequiredNamesReader(BranchRequiredChecksResponse names)
+    {
+        IRequiredChecksReader reader = GetSubstitute<IRequiredChecksReader>();
+        Configure(
+            call: reader.ReadRequiredCheckNamesAsync(
+                repository: REPOSITORY,
+                branch: "main",
+                cancellationToken: Arg.Any<CancellationToken>()
+            ),
+            result: new(names)
+        );
+
+        return reader;
     }
 
     private PrChecksService CreateService(RecordingHttpMessageHandler upstream, IRequiredChecksReader reader)

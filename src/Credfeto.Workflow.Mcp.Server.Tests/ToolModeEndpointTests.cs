@@ -175,6 +175,18 @@ public sealed class ToolModeEndpointTests : TestBase
         Assert.Contains(expected: "pr_checks", collection: tools, comparer: StringComparer.Ordinal);
     }
 
+    // pr_checks lists a branch's required check names in its required-only mode, so it replaced branch_required_checks
+    [Theory]
+    [InlineData(null)]
+    [InlineData("All")]
+    public async Task TheBranchRequiredChecksToolIsNotListedWhilePrChecksIsAsync(string? mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        Assert.DoesNotContain(expected: "branch_required_checks", collection: tools, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "pr_checks", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
     [Fact]
     public async Task ThePingToolCannotBeCalledAsync()
     {

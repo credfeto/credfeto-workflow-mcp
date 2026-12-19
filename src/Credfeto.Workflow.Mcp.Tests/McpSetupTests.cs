@@ -41,7 +41,6 @@ public sealed class McpSetupTests : TestBase
     {
         return AddMockedPullRequestServices(services)
             .AddMockedService<IPullRequestCommentsReader>()
-            .AddMockedService<IRequiredChecksReader>()
             .AddMockedService<IBranchCompareService>()
             .AddMockedService<IPullRequestService>()
             .AddMockedService<IPullRequestListService>()

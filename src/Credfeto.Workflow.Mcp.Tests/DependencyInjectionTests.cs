@@ -81,6 +81,17 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void TheBranchRequiredChecksToolIsNotRegistered()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "branch_required_checks", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void EveryToolDeclaresItsModesAndIsAvailableWithoutAMode()
     {
         foreach (McpServerTool tool in this.ServiceProvider.GetServices<McpServerTool>())
@@ -159,7 +170,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("pr_diff")]
     [InlineData("pr_list")]
     [InlineData("branch_compare")]
-    [InlineData("branch_required_checks")]
     [InlineData("issue_view")]
     [InlineData("issue_list")]
     [InlineData("issue_search")]
@@ -1108,7 +1118,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     {
         JsonElement schema = this.GetTool("pr_checks").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["all", "branch", "pr", "repo", "sha"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["all", "branch", "pr", "repo", "requiredOnly", "sha"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
     }
 
@@ -1277,7 +1287,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         // Registered so each tool binds its reader as a service instead of a JSON argument
         return AddRepositoryMocks(services)
             .AddMockedService<IPullRequestCommentsReader>()
-            .AddMockedService<IRequiredChecksReader>()
             .AddMockedService<IBranchCompareService>()
             .AddMockedService<IPullRequestService>()
             .AddMockedService<IPullRequestListService>()

@@ -244,40 +244,6 @@ public sealed class WorkflowMcpTools
         }
     }
 
-    [McpServerTool(Name = "branch_required_checks", Title = "Branch required checks", ReadOnly = true)]
-    [InModes(ToolModes.All)]
-    [Description(
-        "Lists the status check names a branch requires before a merge, from branch protection and rulesets combined, or fails rather than return a partial list"
-    )]
-    public static async Task<BranchRequiredChecksResponse> BranchRequiredChecksAsync(
-        [Description("The repository, as owner/name")] string repo,
-        [Description("The branch name")] string branch,
-        IRequiredChecksReader reader,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await reader.ReadRequiredCheckNamesAsync(
-                repository: repo,
-                branch: branch,
-                cancellationToken: cancellationToken
-            );
-        }
-        catch (Exception exception)
-            when (exception
-                    is BranchNotFoundException
-                        or RepositoryNotFoundException
-                        or RequiredChecksUnreadableException
-                        or ParameterValidationException
-            )
-        {
-            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
-            // safe to return
-            throw new McpException(message: exception.Message, innerException: exception);
-        }
-    }
-
     [McpServerTool(Name = "branch_compare", Title = "Branch compare", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
@@ -317,29 +283,47 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "pr_checks", Title = "Pull request checks", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Judges the checks of a pull request, commit or branch head against the required checks of the branch whose rules apply, giving a passed, failed, pending or no-checks verdict with each check's outcome. A finished check's runId is its check run or status id, not a workflow run id; a finished GitHub Actions check run of the repository also gives workflowRunId, the id run_view, run_log and run_rerun take, and jobId, both left out for commit statuses and other checks. A reported check run also gives its appId and GitHub status (queued, in_progress, completed and so on), both left out for commit statuses, and runningCheckRuns counts every check run on the commit still going: no conclusion and a status of queued, in_progress, waiting, pending or requested"
+        "Judges the checks of a pull request, commit or branch head against the required checks of the branch whose rules apply, giving a passed, failed, pending or no-checks verdict with each check's outcome. A finished check's runId is its check run or status id, not a workflow run id; a finished GitHub Actions check run of the repository also gives workflowRunId, the id run_view, run_log and run_rerun take, and jobId, both left out for commit statuses and other checks. A reported check run also gives its appId and GitHub status (queued, in_progress, completed and so on), both left out for commit statuses, and runningCheckRuns counts every check run on the commit still going: no conclusion and a status of queued, in_progress, waiting, pending or requested. With requiredOnly, give only repo and branch: nothing is judged, and the answer is the repo, the branch and checks, the distinct status check names the branch requires before a merge from branch protection and rulesets combined, empty when it requires none, or a failure rather than a partial list"
     )]
-    public static async Task<PrChecksResponse> PrChecksAsync(
+    public static async Task<IPrChecksOutput> PrChecksAsync(
         [Description("The repository, as owner/name")] string repo,
         IPrChecksService service,
-        [Description("The pull request number; give exactly one of pr, sha or branch")] int? pr = null,
-        [Description("The full 40 character commit id; give exactly one of pr, sha or branch")] string? sha = null,
-        [Description("The branch name, whose head is judged; give exactly one of pr, sha or branch")]
+        [Description("The pull request number; give exactly one of pr, sha or branch, and not with requiredOnly")]
+            int? pr = null,
+        [Description(
+            "The full 40 character commit id; give exactly one of pr, sha or branch, and not with requiredOnly"
+        )]
+            string? sha = null,
+        [Description(
+            "The branch name, whose head is judged; give exactly one of pr, sha or branch. With requiredOnly, the branch whose required checks are listed"
+        )]
             string? branch = null,
-        [Description("Judge every check that reported, not only the required ones")] bool all = false,
+        [Description("Judge every check that reported, not only the required ones; not with requiredOnly")]
+            bool all = false,
+        [Description("List only the check names the branch requires, judging nothing; give only repo and branch")]
+            bool requiredOnly = false,
         CancellationToken cancellationToken = default
     )
     {
         try
         {
-            return await service.ReadAsync(
-                repository: repo,
-                pullRequest: pr,
-                sha: sha,
-                branch: branch,
-                all: all,
-                cancellationToken: cancellationToken
-            );
+            return requiredOnly
+                ? await service.ReadRequiredOnlyAsync(
+                    repository: repo,
+                    pullRequest: pr,
+                    sha: sha,
+                    branch: branch,
+                    all: all,
+                    cancellationToken: cancellationToken
+                )
+                : await service.ReadAsync(
+                    repository: repo,
+                    pullRequest: pr,
+                    sha: sha,
+                    branch: branch,
+                    all: all,
+                    cancellationToken: cancellationToken
+                );
         }
         catch (Exception exception)
             when (exception

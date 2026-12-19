@@ -52,7 +52,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
 
     private readonly IBodyCheckService _bodyCheckService;
     private readonly ICommentAddService _commentAddService;
-    private readonly IRequiredChecksReader _checksReader;
     private readonly IClosingIssueLabelsService _closingIssueLabelsService;
     private readonly IIssueCreateService _issueCreateService;
     private readonly IIssueEditService _issueEditService;
@@ -84,7 +83,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
         this._workflowStatusCheckService = GetSubstitute<IWorkflowStatusCheckService>();
         this._workflowStatusSetService = GetSubstitute<IWorkflowStatusSetService>();
         this._reader = GetSubstitute<IPullRequestCommentsReader>();
-        this._checksReader = GetSubstitute<IRequiredChecksReader>();
         this._viewService = GetSubstitute<IPullRequestService>();
         this._listService = GetSubstitute<IPullRequestListService>();
         this._issueService = GetSubstitute<IIssueService>();
@@ -196,71 +194,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
         this.ReaderFailsWith(failure);
 
         GitHubGraphQlException exception = await Assert.ThrowsAsync<GitHubGraphQlException>(this.ReadAsync);
-
-        Assert.Same(expected: failure, actual: exception);
-    }
-
-    [Fact]
-    public async Task BranchRequiredChecksReturnsWhatTheReaderReadAsync()
-    {
-        BranchRequiredChecksResponse expected = new(Repo: REPOSITORY, Branch: BRANCH, Checks: ["build", "lint"]);
-        this._checksReader.ReadRequiredCheckNamesAsync(
-                repository: REPOSITORY,
-                branch: BRANCH,
-                cancellationToken: Arg.Any<CancellationToken>()
-            )
-            .Returns(expected);
-
-        BranchRequiredChecksResponse actual = await this.ReadRequiredChecksAsync();
-
-        Assert.Same(expected: expected, actual: actual);
-    }
-
-    [Fact]
-    public Task BranchNotFoundIsReportedToTheCallerAsync()
-    {
-        return this.AssertChecksFailureReportedAsync(
-            new BranchNotFoundException("the branch " + BRANCH + " was not found in " + REPOSITORY)
-        );
-    }
-
-    [Fact]
-    public Task RepositoryNotFoundIsReportedToTheCallerAsync()
-    {
-        return this.AssertChecksFailureReportedAsync(
-            new RepositoryNotFoundException(
-                "the repository " + REPOSITORY + " was not found, or the caller cannot see it"
-            )
-        );
-    }
-
-    [Fact]
-    public Task UnreadableRequiredChecksAreReportedToTheCallerAsync()
-    {
-        return this.AssertChecksFailureReportedAsync(
-            new RequiredChecksUnreadableException(
-                "could not read the required checks of " + REPOSITORY + " branch " + BRANCH
-            )
-        );
-    }
-
-    [Fact]
-    public Task InvalidBranchParameterIsReportedToTheCallerAsync()
-    {
-        return this.AssertChecksFailureReportedAsync(
-            ParameterValidationException.For(parameterName: "branch", rule: "must not start with '-'")
-        );
-    }
-
-    [Fact]
-    public async Task OtherRequiredChecksFailuresAreNotReportedToTheCallerAsync()
-    {
-        GitHubInvalidResponseException failure = new("upstream detail");
-        this.ChecksReaderFailsWith(failure);
-
-        GitHubInvalidResponseException exception = await Assert.ThrowsAsync<GitHubInvalidResponseException>(
-            this.ReadRequiredChecksAsync
-        );
 
         Assert.Same(expected: failure, actual: exception);
     }
@@ -2914,9 +2847,19 @@ public sealed class WorkflowMcpToolsTests : TestBase
             )
             .Returns(expected);
 
-        PrChecksResponse actual = await this.PrChecksAsync();
+        IPrChecksOutput actual = await this.PrChecksAsync();
 
         Assert.Same(expected: expected, actual: actual);
+        await this
+            ._prChecksService.DidNotReceiveWithAnyArgs()
+            .ReadRequiredOnlyAsync(
+                repository: default!,
+                pullRequest: default,
+                sha: default,
+                branch: default,
+                all: default,
+                cancellationToken: this.CancellationToken()
+            );
     }
 
     [Fact]
@@ -2943,7 +2886,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
             )
             .Returns(expected);
 
-        PrChecksResponse actual = await WorkflowMcpTools.PrChecksAsync(
+        IPrChecksOutput actual = await WorkflowMcpTools.PrChecksAsync(
             repo: REPOSITORY,
             service: this._prChecksService,
             sha: SHA,
@@ -2953,6 +2896,112 @@ public sealed class WorkflowMcpToolsTests : TestBase
         );
 
         Assert.Same(expected: expected, actual: actual);
+    }
+
+    [Fact]
+    public async Task PrChecksRequiredOnlyReturnsWhatTheServiceReadAsync()
+    {
+        BranchRequiredChecksResponse expected = new(Repo: REPOSITORY, Branch: BRANCH, Checks: ["build", "lint"]);
+        this._prChecksService.ReadRequiredOnlyAsync(
+                repository: REPOSITORY,
+                pullRequest: null,
+                sha: null,
+                branch: BRANCH,
+                all: false,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(expected);
+
+        IPrChecksOutput actual = await this.PrChecksRequiredOnlyAsync();
+
+        Assert.Same(expected: expected, actual: actual);
+        await this
+            ._prChecksService.DidNotReceiveWithAnyArgs()
+            .ReadAsync(
+                repository: default!,
+                pullRequest: default,
+                sha: default,
+                branch: default,
+                all: default,
+                cancellationToken: this.CancellationToken()
+            );
+    }
+
+    [Fact]
+    public async Task PrChecksRequiredOnlyPassesEveryTargetThroughAsync()
+    {
+        BranchRequiredChecksResponse expected = new(Repo: REPOSITORY, Branch: BRANCH, Checks: []);
+        this._prChecksService.ReadRequiredOnlyAsync(
+                repository: REPOSITORY,
+                pullRequest: PULL_REQUEST,
+                sha: SHA,
+                branch: BRANCH,
+                all: true,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(expected);
+
+        IPrChecksOutput actual = await WorkflowMcpTools.PrChecksAsync(
+            repo: REPOSITORY,
+            service: this._prChecksService,
+            pr: PULL_REQUEST,
+            sha: SHA,
+            branch: BRANCH,
+            all: true,
+            requiredOnly: true,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Same(expected: expected, actual: actual);
+    }
+
+    [Fact]
+    public Task PrChecksRequiredOnlyBranchNotFoundIsReportedToTheCallerAsync()
+    {
+        return this.AssertPrChecksRequiredOnlyFailureReportedAsync(
+            new BranchNotFoundException("the branch " + BRANCH + " was not found in " + REPOSITORY)
+        );
+    }
+
+    [Fact]
+    public Task PrChecksRequiredOnlyRepositoryNotFoundIsReportedToTheCallerAsync()
+    {
+        return this.AssertPrChecksRequiredOnlyFailureReportedAsync(
+            new RepositoryNotFoundException(
+                "the repository " + REPOSITORY + " was not found, or the caller cannot see it"
+            )
+        );
+    }
+
+    [Fact]
+    public Task PrChecksRequiredOnlyUnreadableRequiredChecksAreReportedToTheCallerAsync()
+    {
+        return this.AssertPrChecksRequiredOnlyFailureReportedAsync(
+            new RequiredChecksUnreadableException(
+                "could not read the required checks of " + REPOSITORY + " branch " + BRANCH
+            )
+        );
+    }
+
+    [Fact]
+    public Task PrChecksRequiredOnlyInvalidParameterIsReportedToTheCallerAsync()
+    {
+        return this.AssertPrChecksRequiredOnlyFailureReportedAsync(
+            ParameterValidationException.For(parameterName: "branch", rule: "must be given with requiredOnly")
+        );
+    }
+
+    [Fact]
+    public async Task PrChecksRequiredOnlyOtherFailuresAreNotReportedToTheCallerAsync()
+    {
+        GitHubInvalidResponseException failure = new("upstream detail");
+        this.PrChecksRequiredOnlyFailsWith(failure);
+
+        GitHubInvalidResponseException exception = await Assert.ThrowsAsync<GitHubInvalidResponseException>(
+            this.PrChecksRequiredOnlyAsync
+        );
+
+        Assert.Same(expected: failure, actual: exception);
     }
 
     [Fact]
@@ -3358,12 +3407,46 @@ public sealed class WorkflowMcpToolsTests : TestBase
             .ThrowsAsync(failure);
     }
 
-    private Task<PrChecksResponse> PrChecksAsync()
+    private Task<IPrChecksOutput> PrChecksAsync()
     {
         return WorkflowMcpTools.PrChecksAsync(
             repo: REPOSITORY,
             service: this._prChecksService,
             pr: PULL_REQUEST,
+            cancellationToken: this.CancellationToken()
+        );
+    }
+
+    private async Task AssertPrChecksRequiredOnlyFailureReportedAsync(Exception failure)
+    {
+        this.PrChecksRequiredOnlyFailsWith(failure);
+
+        McpException exception = await Assert.ThrowsAsync<McpException>(this.PrChecksRequiredOnlyAsync);
+
+        Assert.Equal(expected: failure.Message, actual: exception.Message);
+        Assert.Same(expected: failure, actual: exception.InnerException);
+    }
+
+    private void PrChecksRequiredOnlyFailsWith(Exception failure)
+    {
+        this._prChecksService.ReadRequiredOnlyAsync(
+                repository: REPOSITORY,
+                pullRequest: null,
+                sha: null,
+                branch: BRANCH,
+                all: false,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(failure);
+    }
+
+    private Task<IPrChecksOutput> PrChecksRequiredOnlyAsync()
+    {
+        return WorkflowMcpTools.PrChecksAsync(
+            repo: REPOSITORY,
+            service: this._prChecksService,
+            branch: BRANCH,
+            requiredOnly: true,
             cancellationToken: this.CancellationToken()
         );
     }
@@ -3788,36 +3871,6 @@ public sealed class WorkflowMcpToolsTests : TestBase
             service: this._viewService,
             cancellationToken: this.CancellationToken(),
             fields: fields
-        );
-    }
-
-    private async Task AssertChecksFailureReportedAsync(Exception failure)
-    {
-        this.ChecksReaderFailsWith(failure);
-
-        McpException exception = await Assert.ThrowsAsync<McpException>(this.ReadRequiredChecksAsync);
-
-        Assert.Equal(expected: failure.Message, actual: exception.Message);
-        Assert.Same(expected: failure, actual: exception.InnerException);
-    }
-
-    private void ChecksReaderFailsWith(Exception failure)
-    {
-        this._checksReader.ReadRequiredCheckNamesAsync(
-                repository: REPOSITORY,
-                branch: BRANCH,
-                cancellationToken: Arg.Any<CancellationToken>()
-            )
-            .ThrowsAsync(failure);
-    }
-
-    private Task<BranchRequiredChecksResponse> ReadRequiredChecksAsync()
-    {
-        return WorkflowMcpTools.BranchRequiredChecksAsync(
-            repo: REPOSITORY,
-            branch: BRANCH,
-            reader: this._checksReader,
-            cancellationToken: this.CancellationToken()
         );
     }
 

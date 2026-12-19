@@ -98,6 +98,62 @@ public sealed class PrChecksResponseJsonTests : TestBase
         );
     }
 
+    [Fact]
+    public static void AJudgedResultSerialisesAsPrChecksOutputWithoutATypeDiscriminator()
+    {
+        IPrChecksOutput response = new PrChecksResponse(
+            Repo: "credfeto/credfeto-workflow-mcp",
+            Sha: SHA,
+            Verdict: PrChecksVerdict.Pending,
+            Passed: 0,
+            Failed: 0,
+            Pending: 2,
+            NotReported: 1,
+            RunningCheckRuns: 1,
+            Checks:
+            [
+                Check(name: "build", required: true, reported: true, kind: PrCheckKind.CheckRun),
+                Check(name: "ci/legacy", required: false, reported: true, kind: PrCheckKind.Status),
+                Check(name: "deploy", required: true, reported: false, kind: null),
+            ]
+        );
+
+        Assert.Equal(
+            expected: JSON,
+            actual: JsonSerializer.Serialize(value: response, jsonTypeInfo: AppJsonContext.Default.IPrChecksOutput)
+        );
+    }
+
+    [Fact]
+    public static void ARequiredOnlyResultSerialisesAsPrChecksOutputWithOnlyTheRepoBranchAndChecks()
+    {
+        IPrChecksOutput response = new BranchRequiredChecksResponse(
+            Repo: "credfeto/credfeto-workflow-mcp",
+            Branch: "main",
+            Checks: ["build", "lint"]
+        );
+
+        Assert.Equal(
+            expected: "{\"repo\":\"credfeto/credfeto-workflow-mcp\",\"branch\":\"main\",\"checks\":[\"build\",\"lint\"]}",
+            actual: JsonSerializer.Serialize(value: response, jsonTypeInfo: AppJsonContext.Default.IPrChecksOutput)
+        );
+    }
+
+    [Fact]
+    public static void ARequiredOnlyResultForABranchThatRequiresNothingSerialisesAnEmptyChecksList()
+    {
+        IPrChecksOutput response = new BranchRequiredChecksResponse(
+            Repo: "credfeto/credfeto-workflow-mcp",
+            Branch: "main",
+            Checks: []
+        );
+
+        Assert.Equal(
+            expected: "{\"repo\":\"credfeto/credfeto-workflow-mcp\",\"branch\":\"main\",\"checks\":[]}",
+            actual: JsonSerializer.Serialize(value: response, jsonTypeInfo: AppJsonContext.Default.IPrChecksOutput)
+        );
+    }
+
     private static PrCheckResult Check(string name, bool required, bool reported, PrCheckKind? kind)
     {
         return new(

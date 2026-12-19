@@ -26,6 +26,7 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(IssueReopenResponse))]
 [JsonSerializable(typeof(IssueSearchResult))]
 [JsonSerializable(typeof(IssueViewResponse))]
+[JsonSerializable(typeof(IPrChecksOutput))]
 [JsonSerializable(typeof(LabelChangeResponse))]
 [JsonSerializable(typeof(LabelCreateResponse))]
 [JsonSerializable(typeof(LabelHistoryResult))]
