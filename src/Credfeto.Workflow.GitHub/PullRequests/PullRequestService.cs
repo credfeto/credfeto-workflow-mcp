@@ -180,7 +180,6 @@ public sealed class PullRequestService : IPullRequestService
         return view;
     }
 
-    // Files is only ever requested on its own, so it never needs reading alongside these
     private async ValueTask<PullRequestView> ReadPagedFieldsAsync(
         PullRequestViewRequest request,
         PullRequestViewNode node,

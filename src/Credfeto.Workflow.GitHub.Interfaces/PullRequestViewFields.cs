@@ -89,10 +89,4 @@ public static class PullRequestViewFields
             && !OptIn.Contains(value: field, comparer: StringComparer.Ordinal)
         ),
     ];
-
-    // Files is read by paging a separate endpoint, so it is only returned when asked for on its own
-    public static bool IsStandalone(string field)
-    {
-        return StringComparer.Ordinal.Equals(x: field, y: Files);
-    }
 }

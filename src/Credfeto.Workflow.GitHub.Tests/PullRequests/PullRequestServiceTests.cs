@@ -206,43 +206,82 @@ public sealed class PullRequestServiceTests : GitHubClientTestBase
         return this.AssertRejectedAsync(repository: REPOSITORY, pullRequest: PULL_REQUEST, fields: ["state", null!]);
     }
 
-    [Theory]
-    [InlineData(PullRequestViewFields.State)]
-    [InlineData(PullRequestViewFields.Body)]
-    public Task FilesWithAnotherFieldIsRejectedBeforeAnyRequestAsync(string field)
+    private async Task<PullRequestView> ViewWithFilesAsync(IReadOnlyList<string> fields, string expectedQueryEnd)
     {
-        return this.AssertRejectedAsync(
-            repository: REPOSITORY,
-            pullRequest: PULL_REQUEST,
-            fields: [PullRequestViewFields.Files, field]
+        using RecordingHttpMessageHandler graphUpstream = new(static _ => Graph(FULL_NODE));
+        using RecordingHttpMessageHandler restUpstream = new(static _ =>
+            FilesPage("""[{"filename":"a.cs"},{"filename":"b.cs"}]""")
         );
+
+        PullRequestView view = await this.ViewAsync(
+            graphUpstream: graphUpstream,
+            fields: fields,
+            restUpstream: restUpstream
+        );
+
+        string[] expectedFiles = ["a.cs", "b.cs"];
+        Assert.Equal(expected: expectedFiles, actual: view.Files);
+        RecordedRequest filesRequest = Assert.Single(restUpstream.Requests);
+        Assert.Equal(expected: new Uri(FILES_URI + "?per_page=100"), actual: filesRequest.RequestUri);
+        RecordedRequest request = Assert.Single(graphUpstream.Requests);
+        _ = Variables(request: request, query: out string query);
+        Assert.EndsWith(
+            expectedEndString: expectedQueryEnd,
+            actualString: query,
+            comparisonType: StringComparison.Ordinal
+        );
+
+        return view;
     }
 
     [Fact]
-    public async Task FilesWithAnotherFieldIsRejectedWithTheRuleAsync()
+    public async Task FilesAreReturnedWithAutoMergeAsync()
     {
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
-
-        ParameterValidationException exception = await Assert.ThrowsAsync<ParameterValidationException>(() =>
-            this.ViewAsync(graphUpstream: upstream, fields: [PullRequestViewFields.Files, PullRequestViewFields.Title])
+        PullRequestView view = await this.ViewWithFilesAsync(
+            fields: [PullRequestViewFields.Files, PullRequestViewFields.AutoMerge],
+            expectedQueryEnd: "{pullRequest(number:$n){autoMergeRequest{enabledAt} changedFiles}}}"
         );
 
-        Assert.Contains(
-            expectedSubstring: "must request files on its own",
-            actualString: exception.Message,
-            comparisonType: StringComparison.Ordinal
-        );
+        Assert.Equal(expected: "on", actual: view.AutoMerge);
+        Assert.Null(view.Body);
     }
 
-    [Theory]
-    [InlineData(PullRequestViewFields.Files, true)]
-    [InlineData(PullRequestViewFields.Body, false)]
-    [InlineData(PullRequestViewFields.State, false)]
-    [InlineData(PullRequestViewFields.CommitAuthors, false)]
-    [InlineData(PullRequestViewFields.ChangedFiles, false)]
-    public static void OnlyFilesIsStandalone(string field, bool expected)
+    [Fact]
+    public async Task FilesAreReturnedWithBodyAsync()
     {
-        Assert.Equal(expected: expected, actual: PullRequestViewFields.IsStandalone(field));
+        PullRequestView view = await this.ViewWithFilesAsync(
+            fields: [PullRequestViewFields.Files, PullRequestViewFields.Body],
+            expectedQueryEnd: "{pullRequest(number:$n){changedFiles body}}}"
+        );
+
+        Assert.Equal(expected: "Line one\nLine two", actual: view.Body);
+        Assert.Null(view.AutoMerge);
+    }
+
+    [Fact]
+    public async Task FilesAreReturnedWithAutoMergeAndBodyAsync()
+    {
+        PullRequestView view = await this.ViewWithFilesAsync(
+            fields: [PullRequestViewFields.Body, PullRequestViewFields.Files, PullRequestViewFields.AutoMerge],
+            expectedQueryEnd: "{pullRequest(number:$n){autoMergeRequest{enabledAt} changedFiles body}}}"
+        );
+
+        Assert.Equal(expected: "on", actual: view.AutoMerge);
+        Assert.Equal(expected: "Line one\nLine two", actual: view.Body);
+        Assert.Null(view.State);
+    }
+
+    [Fact]
+    public async Task FilesAloneReadsOnlyTheCountAndTheListAsync()
+    {
+        PullRequestView view = await this.ViewWithFilesAsync(
+            fields: [PullRequestViewFields.Files],
+            expectedQueryEnd: "{pullRequest(number:$n){changedFiles}}}"
+        );
+
+        Assert.Null(view.AutoMerge);
+        Assert.Null(view.Body);
+        Assert.Null(view.State);
     }
 
     [Fact]

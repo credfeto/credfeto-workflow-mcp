@@ -90,14 +90,14 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "pr_view", Title = "Pull request view", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Reads the requested fields of a pull request, in canonical order; with no fields every field except changed-files, review-requests, milestone, cross-repository, closing-issues, checks, commits, files and body; files can only be asked for on its own, while body can be combined with any other field but files"
+        "Reads the requested fields of a pull request, in canonical order; with no fields every field except changed-files, review-requests, milestone, cross-repository, closing-issues, checks, commits, files and body; any fields, including files and body, can be combined in one call"
     )]
     public static async Task<PullRequestView> PrViewAsync(
         [Description("The repository, as owner/name")] string repo,
         [Description("The pull request number")] int pr,
         IPullRequestService service,
         [Description(
-            "The fields to return: state, draft, title, url, base, head, head-sha, auto-merge, review-decision, merge-state, mergeable, created-at, merged-at, merge-commit, labels, assignees, author, commit-authors, review-requests, milestone, cross-repository, closing-issues, checks (the head commit's check runs and statuses, each with whether GitHub requires it for this pull request), commits (each commit's authors with login, email and name), changed-files, files (only on its own, in a separate call) and body (may be combined with any other field except files)"
+            "The fields to return: state, draft, title, url, base, head, head-sha, auto-merge, review-decision, merge-state, mergeable, created-at, merged-at, merge-commit, labels, assignees, author, commit-authors, review-requests, milestone, cross-repository, closing-issues, checks (the head commit's check runs and statuses, each with whether GitHub requires it for this pull request), commits (each commit's authors with login, email and name), changed-files, files and body; any of them may be combined"
         )]
             IReadOnlyList<string>? fields = null,
         [Description(

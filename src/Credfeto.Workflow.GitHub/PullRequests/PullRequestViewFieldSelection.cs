@@ -26,11 +26,6 @@ internal static class PullRequestViewFieldSelection
 
         HashSet<string> requested = new(collection: fields, comparer: StringComparer.Ordinal);
 
-        if (requested.Count > 1 && requested.Any(PullRequestViewFields.IsStandalone))
-        {
-            throw ParameterValidationException.For(parameterName: parameterName, rule: "must request files on its own");
-        }
-
         return [.. PullRequestViewFields.All.Where(requested.Contains)];
     }
 }
