@@ -2032,7 +2032,7 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Opens a draft pull request from a pushed branch and puts it on the repository's Workflow board as Development, or returns the open pull request for the branch, moving it forward to Development without changing its title or body; the title and body are checked before anything is created"
+        "Opens a draft pull request from a pushed branch and puts it on the repository's Workflow board as Development, or returns the open pull request for the branch, moving it forward to Development without changing its title or body; the title and body are checked before anything is created. Refused when the body closes an issue (Closes #N, Fixes #N or Resolves #N) that another open pull request from a different branch already closes"
     )]
     public static async Task<PrCreateResponse> PrCreateAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -2076,7 +2076,7 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Opens a draft pull request on repo from a branch pushed to a fork of it, for when the caller has no push access to repo (fork it with repo_fork first), and puts it on repo's Workflow board as Development; or returns the open pull request from that fork's branch, moving it forward to Development without changing its title or body. Refused unless headRepo is a fork of repo. The title and body are checked before anything is created, as for pr_create"
+        "Opens a draft pull request on repo from a branch pushed to a fork of it, for when the caller has no push access to repo (fork it with repo_fork first), and puts it on repo's Workflow board as Development; or returns the open pull request from that fork's branch, moving it forward to Development without changing its title or body. Refused unless headRepo is a fork of repo. The title and body are checked before anything is created, and it is refused when another open pull request already closes the same issue, as for pr_create"
     )]
     public static async Task<PrCreateResponse> ForkPrCreateAsync(
         [Description("The repository to open the pull request on, as owner/name")] string repo,

@@ -143,6 +143,40 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
             .Returns(new PullRequestListResponse(Repository: REPOSITORY, PullRequests: entries));
     }
 
+    // Set up after OpenPullRequests, so only the list that reads closing issues returns these
+    protected void ClosingPullRequests(params PullRequestListEntry[] entries)
+    {
+        this.PullRequestList.ListAsync(
+                repository: Arg.Any<string>(),
+                issue: Arg.Any<int?>(),
+                head: Arg.Any<string?>(),
+                labels: Arg.Any<IReadOnlyList<string>?>(),
+                closingIssues: true,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(new PullRequestListResponse(Repository: REPOSITORY, PullRequests: entries));
+    }
+
+    protected static PullRequestListEntry Closing(PullRequestListEntry entry, params ClosingIssueReference[] issues)
+    {
+        return entry with { ClosingIssues = issues };
+    }
+
+    protected Task DidNotListClosingIssuesAsync()
+    {
+        return this
+            .PullRequestList.DidNotReceive()
+            .ListAsync(
+                repository: Arg.Any<string>(),
+                issue: Arg.Any<int?>(),
+                head: Arg.Any<string?>(),
+                labels: Arg.Any<IReadOnlyList<string>?>(),
+                closingIssues: true,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .AsTask();
+    }
+
     protected void BoardStatus(BoardItemState state, string? name)
     {
         this.BoardReader.ReadStatusAsync(
