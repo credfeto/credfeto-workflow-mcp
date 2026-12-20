@@ -230,6 +230,16 @@ public sealed class GitHubRestClient : IGitHubRestClient
         );
     }
 
+    public ValueTask DeleteAsync(string relativeUri, CancellationToken cancellationToken)
+    {
+        return this.SendWithoutResponseAsync(
+            method: HttpMethod.Delete,
+            relativeUri: relativeUri,
+            createContent: null,
+            cancellationToken: cancellationToken
+        );
+    }
+
     public ValueTask<TResponse> DeleteAsync<TResponse>(
         string relativeUri,
         JsonTypeInfo<TResponse> responseTypeInfo,

@@ -201,6 +201,7 @@ public static class GitHubSetup
             .AddSingleton<IRepoSyncService, RepoSyncService>()
             .AddSingleton<IRepoInvitationService, RepoInvitationService>()
             .AddSingleton<IBranchCompareService, BranchCompareService>()
+            .AddSingleton<IBranchDeleteService, BranchDeleteService>()
             .AddSingleton<IRepoCollaboratorsService, RepoCollaboratorsService>()
             .AddSingleton<ISecurityAdvisoriesService, SecurityAdvisoriesService>()
             .AddSingleton<IAdvisoryViewService, AdvisoryViewService>()

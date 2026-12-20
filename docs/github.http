@@ -537,6 +537,67 @@ Content-Type: application/json
   }
 }
 
+### REST: a repository's default branch, read first (branch_delete)
+# A 404 means the repository is missing or the caller cannot see it, so it is never reported as a missing branch.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: whether the branch exists and is protected (branch_delete)
+# A 404 means the branch is missing. A missing protected flag fails the delete rather than being taken as unprotected.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/branches/feat/217-branch-delete-tool
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: the ruleset rules that apply to the branch (branch_delete)
+# Any rule refuses the delete. A 403 saying to upgrade to GitHub Pro means the repository cannot have rulesets, so no
+# rule applies; any other failure fails the delete.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/rules/branches/feat/217-branch-delete-tool?per_page=100
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: every pull request, open or closed, whose head is the branch (branch_delete)
+# head is owner:branch, URL encoded. Follow the Link header's rel="next" URL until there is none. Only pull requests
+# whose head ref and head repository match are kept, so a fork's branch of the same name is ignored. An open one
+# refuses the delete.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/pulls?state=all&head=credfeto%3Afeat%2F217-branch-delete-tool&per_page=100
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: the commits on the branch that the default branch does not have (branch_delete)
+# Follow the Link header's rel="next" URL until there is none. The delete fails unless every page reports the same
+# total_commits and that many commits were read.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/compare/main...feat/217-branch-delete-tool?per_page=100
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: the commits a closed pull request of the branch carried (branch_delete)
+# Read for each closed pull request until every commit ahead of the default branch is accounted for. Any commit left
+# over refuses the delete, and the refusal names it.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/pulls/218/commits?per_page=100
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: delete the branch, only once every check passed (branch_delete)
+# GitHub answers 204 with no body. Any failure is reported as one that may still have reached GitHub.
+DELETE {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/git/refs/heads/feat/217-branch-delete-tool
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
 ### REST: a repository's GitHub Actions workflows, disabled ones included (workflow_list)
 # Follow the Link header's rel="next" URL until there is none; the call is refused when more than 1000 workflows are
 # read. A 404 means the repository is missing or the caller cannot see it.

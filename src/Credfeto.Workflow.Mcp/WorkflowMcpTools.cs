@@ -280,6 +280,44 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    // Not idempotent: deleting a branch that is already gone is reported as not found
+    [McpServerTool(
+        Name = "branch_delete",
+        Title = "Branch delete",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = false
+    )]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Deletes a branch of a repository and returns the deleted ref, such as refs/heads/feature. Every rule is checked before anything is written, and the refusal names the rule: the repository's default branch is refused; a branch protected by branch protection or any ruleset is refused; a branch that is the head of an open pull request in the same repository is refused (close it with pr_close first); a branch with commits that are not on the default branch and are in no closed or merged pull request is refused, naming those commits. A rule that cannot be checked fails without deleting. A missing branch is not found, distinct from a repository that does not exist or cannot be seen"
+    )]
+    public static async Task<BranchDeleteResult> BranchDeleteAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The branch name to delete, such as feature/123-thing")] string branch,
+        IBranchDeleteService service,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.DeleteAsync(repository: repo, branch: branch, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception)
+            when (exception
+                    is BranchNotFoundException
+                        or RepositoryNotFoundException
+                        or BranchDeleteRefusedException
+                        or BranchDeleteFailedException
+                        or ParameterValidationException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "pr_checks", Title = "Pull request checks", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(

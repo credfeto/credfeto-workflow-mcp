@@ -171,6 +171,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("repo_view")]
     [InlineData("repo_fork")]
     [InlineData("repo_sync")]
+    [InlineData("branch_delete")]
     [InlineData("repo_invitation_list")]
     [InlineData("repo_invitation_accept")]
     [InlineData("fork_pr_create")]
@@ -1140,6 +1141,28 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void BranchDeleteTakesRepoAndBranch()
+    {
+        JsonElement schema = this.GetTool("branch_delete").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["branch", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["branch", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void BranchDeleteIsADestructiveNonIdempotentWrite()
+    {
+        McpServerTool tool = this.GetTool("branch_delete");
+
+        Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "branch_delete deletes a branch");
+        Assert.True(tool.ProtocolTool.Annotations?.DestructiveHint, userMessage: "branch_delete is destructive");
+        Assert.False(
+            tool.ProtocolTool.Annotations?.IdempotentHint,
+            userMessage: "branch_delete reports a branch already deleted as not found"
+        );
+    }
+
+    [Fact]
     public void PrChecksTakesRepoAndOptionalTargets()
     {
         JsonElement schema = this.GetTool("pr_checks").ProtocolTool.InputSchema;
@@ -1296,6 +1319,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         return AddRepositoryMocks(services)
             .AddMockedService<IPullRequestCommentsReader>()
             .AddMockedService<IBranchCompareService>()
+            .AddMockedService<IBranchDeleteService>()
             .AddMockedService<IPullRequestService>()
             .AddMockedService<IPullRequestListService>()
             .AddMockedService<ILabelService>()

@@ -396,6 +396,45 @@ public sealed class GitHubRestClientTests : GitHubClientTestBase
     }
 
     [Fact]
+    public async Task DeleteWithoutAResponseSendsNoContentAndIgnoresTheAnswerAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(static _ => Responses.Status(HttpStatusCode.NoContent));
+
+        await this.CreateClient(upstream)
+            .DeleteAsync(
+                relativeUri: "repos/owner/repo/git/refs/heads/topic",
+                cancellationToken: this.CancellationToken()
+            );
+
+        RecordedRequest request = Assert.Single(upstream.Requests);
+        Assert.Equal(expected: HttpMethod.Delete, actual: request.Method);
+        Assert.Equal(
+            expected: new Uri(GitHubServices.ApiBaseUrl + "repos/owner/repo/git/refs/heads/topic"),
+            actual: request.RequestUri
+        );
+        Assert.Null(request.Body);
+    }
+
+    [Fact]
+    public async Task DeleteWithoutAResponseFailureStatusThrowsAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(static _ =>
+            Responses.Status(HttpStatusCode.UnprocessableEntity)
+        );
+
+        HttpRequestException exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            this.CreateClient(upstream)
+                .DeleteAsync(
+                    relativeUri: "repos/owner/repo/git/refs/heads/topic",
+                    cancellationToken: this.CancellationToken()
+                )
+                .AsTask()
+        );
+
+        Assert.Equal(expected: HttpStatusCode.UnprocessableEntity, actual: exception.StatusCode);
+    }
+
+    [Fact]
     public async Task DeleteDeserialisesResponseAsync()
     {
         using RecordingHttpMessageHandler upstream = new(static _ => Responses.Json("""{"id":4,"name":"remaining"}"""));
