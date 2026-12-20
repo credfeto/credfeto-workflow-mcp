@@ -11,6 +11,7 @@ using Credfeto.Workflow.GitHub.Comments;
 using Credfeto.Workflow.GitHub.Configuration;
 using Credfeto.Workflow.GitHub.Dependabot;
 using Credfeto.Workflow.GitHub.Http;
+using Credfeto.Workflow.GitHub.Images;
 using Credfeto.Workflow.GitHub.Interfaces;
 using Credfeto.Workflow.GitHub.Issues;
 using Credfeto.Workflow.GitHub.Labels;
@@ -687,6 +688,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     public void AdvisoryViewServiceShouldBeOfCorrectType()
     {
         this.RequireServiceInCollectionFor<IAdvisoryViewService, AdvisoryViewService>();
+    }
+
+    [Fact]
+    public void ImageDigestServiceShouldBeRegistered()
+    {
+        this.RequireService<IImageDigestService>();
+    }
+
+    [Fact]
+    public void ImageDigestServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IImageDigestService, ImageDigestService>();
     }
 
     [Fact]

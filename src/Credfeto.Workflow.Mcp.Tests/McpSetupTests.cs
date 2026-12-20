@@ -71,6 +71,7 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IDependabotAlertsService>()
             .AddMockedService<ISecurityAdvisoriesService>()
             .AddMockedService<IAdvisoryViewService>()
+            .AddMockedService<IImageDigestService>()
             .AddMockedService<IRunListService>()
             .AddMockedService<IRunViewService>()
             .AddMockedService<IRunLogService>()

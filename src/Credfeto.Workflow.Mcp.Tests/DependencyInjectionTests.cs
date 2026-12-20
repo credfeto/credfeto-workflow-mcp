@@ -218,6 +218,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("repo_dependabot_alerts")]
     [InlineData("repo_advisories")]
     [InlineData("advisory_view")]
+    [InlineData("image_digest")]
     [InlineData("repo_file")]
     [InlineData("label_history")]
     [InlineData("label_list")]
@@ -493,6 +494,15 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
 
         Assert.Equal(expected: ["ghsa"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["ghsa"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void ImageDigestTakesReferenceAndOptionalPlatform()
+    {
+        JsonElement schema = this.GetTool("image_digest").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["platform", "reference"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["reference"], actual: RequiredNames(schema));
     }
 
     [Fact]
@@ -1305,6 +1315,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IDependabotAlertsService>()
             .AddMockedService<ISecurityAdvisoriesService>()
             .AddMockedService<IAdvisoryViewService>()
+            .AddMockedService<IImageDigestService>()
             .AddMockedService<IRunListService>()
             .AddMockedService<IRunViewService>()
             .AddMockedService<IRunLogService>()

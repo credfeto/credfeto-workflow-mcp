@@ -1093,6 +1093,37 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    [McpServerTool(Name = "image_digest", Title = "Image digest", ReadOnly = true)]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Reads the digest a container image tag currently points at from its HTTPS registry, anonymously, so only public images can be read: the normalised reference, the digest (sha256:...) of the index or manifest the tag names, its media type and, for a multi-platform index, each platform (os/architecture[/variant]) with its own manifest digest in the order the index lists them. A reference with no registry host is on Docker Hub (postgres:16 is registry-1.docker.io/library/postgres:16) and docker.io is read as registry-1.docker.io. A platform narrows an index's platforms to that one, every variant matching when none is given, and is not found when the index has no such platform; a single-platform manifest lists no platforms and ignores it. A reference that is already pinned to a digest, gives a scheme such as http://, a port or a local or IP address host is refused without asking any registry; not found when the image or tag does not exist or is not public"
+    )]
+    public static async Task<ImageDigestResult> ImageDigestAsync(
+        [Description("The tag reference <registry>/<image>:<tag>, such as ghcr.io/owner/image:1.0 or postgres:16")]
+            string reference,
+        IImageDigestService service,
+        [Description("Optional platform os/architecture[/variant], such as linux/amd64 or linux/arm64/v8")]
+            string? platform = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.DigestAsync(
+                reference: reference,
+                platform: platform,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception)
+            when (exception is ImageNotFoundException or ImageDigestFailedException or ParameterValidationException)
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "run_list", Title = "Run list", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
