@@ -8,6 +8,7 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(BlockResult))]
 [JsonSerializable(typeof(BodyCheckResult))]
 [JsonSerializable(typeof(BranchCompareResponse))]
+[JsonSerializable(typeof(BranchDeleteResult))]
 [JsonSerializable(typeof(BranchRequiredChecksResponse))]
 [JsonSerializable(typeof(ClosingIssueLabelsResponse))]
 [JsonSerializable(typeof(CodeSearchResult))]

@@ -787,6 +787,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void BranchDeleteServiceShouldBeRegistered()
+    {
+        this.RequireService<IBranchDeleteService>();
+    }
+
+    [Fact]
+    public void BranchDeleteServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IBranchDeleteService, BranchDeleteService>();
+    }
+
+    [Fact]
     public void RequiredChecksReaderShouldBeRegistered()
     {
         this.RequireService<IRequiredChecksReader>();

@@ -52,6 +52,9 @@ public interface IGitHubRestClient
         CancellationToken cancellationToken
     );
 
+    // For an endpoint that answers with no content, such as 204, whose body is never read
+    ValueTask DeleteAsync(string relativeUri, CancellationToken cancellationToken);
+
     ValueTask<TResponse> DeleteAsync<TResponse>(
         string relativeUri,
         JsonTypeInfo<TResponse> responseTypeInfo,
