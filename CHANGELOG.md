@@ -35,6 +35,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - pr_status returns autoMergeEnabledAt - #212
 - release_list returns each release url - #212
 - repo_list gains a text filter - #212
+- pr_create and fork_pr_create refuse when another open pull request already closes the same issue
 ### Deprecated
 ### Removed
 - Removed MCP tools ping, issue_comments, commit_check_runs and branch_required_checks - #212
