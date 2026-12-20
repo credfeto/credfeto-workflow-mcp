@@ -10,6 +10,7 @@ using Credfeto.Workflow.GitHub.ClosingIssues;
 using Credfeto.Workflow.GitHub.Comments;
 using Credfeto.Workflow.GitHub.Dependabot;
 using Credfeto.Workflow.GitHub.Http;
+using Credfeto.Workflow.GitHub.Images;
 using Credfeto.Workflow.GitHub.Issues;
 using Credfeto.Workflow.GitHub.Labels;
 using Credfeto.Workflow.GitHub.Leaks;
@@ -164,4 +165,6 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(ReleaseListQueryData))]
 [JsonSerializable(typeof(AuthenticatedUserResponse))]
 [JsonSerializable(typeof(RateLimitResponse))]
+[JsonSerializable(typeof(RegistryManifestResponse))]
+[JsonSerializable(typeof(RegistryTokenResponse))]
 internal sealed partial class GitHubJsonContext : JsonSerializerContext;

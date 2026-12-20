@@ -1,0 +1,25 @@
+# The container registry API as image_digest calls it: HTTPS only, GET only, no credentials, no
+# redirects followed, a 15 second timeout and a 1 MiB cap on every response.
+@registry = registry-1.docker.io
+@repository = library/postgres
+@tag = 16
+@token = replace-with-the-token-from-the-token-request
+
+### Manifest, anonymously; a public registry answers 200 with the manifest, or 401 with a
+# WWW-Authenticate: Bearer realm="https://...",service="..." challenge that names its token service
+GET https://{{registry}}/v2/{{repository}}/manifests/{{tag}}
+Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json
+User-Agent: credfeto-workflow-mcp
+
+### Anonymous pull token from the challenge's realm (Docker Hub shown); sent with no Authorization,
+# reads token, or access_token when token is missing. The realm must be a public HTTPS host.
+GET https://auth.docker.io/token?service=registry.docker.io&scope=repository%3Alibrary%2Fpostgres%3Apull
+User-Agent: credfeto-workflow-mcp
+
+### Manifest again with the anonymous pull token; 200 is the manifest (the Docker-Content-Digest
+# header, when sent, must match the body's sha256), 404 is not found, a second 401 is not found or
+# not public
+GET https://{{registry}}/v2/{{repository}}/manifests/{{tag}}
+Authorization: Bearer {{token}}
+Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json
+User-Agent: credfeto-workflow-mcp

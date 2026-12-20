@@ -19,6 +19,7 @@ using Credfeto.Workflow.GitHub.Comments;
 using Credfeto.Workflow.GitHub.Configuration;
 using Credfeto.Workflow.GitHub.Dependabot;
 using Credfeto.Workflow.GitHub.Http;
+using Credfeto.Workflow.GitHub.Images;
 using Credfeto.Workflow.GitHub.Interfaces;
 using Credfeto.Workflow.GitHub.Issues;
 using Credfeto.Workflow.GitHub.Labels;
@@ -55,6 +56,13 @@ public static class GitHubSetup
     // assign an allowlisted caller whose own assignment GitHub refused
     public const string BoardHttpClientName = "GitHubBoard";
 
+    // Reads a container image's manifest, and a public pull token, from an HTTPS registry without any credentials
+    public const string RegistryHttpClientName = "ContainerRegistry";
+
+    // A manifest or index is a few kilobytes and a pull token a few more, so anything near this is not a registry
+    // answer and is refused rather than read
+    public const int MAX_REGISTRY_RESPONSE_SIZE = 1024 * 1024;
+
     private const string USER_AGENT = "credfeto-workflow-mcp";
     private const string MEDIA_TYPE = "application/vnd.github+json";
     private const string API_VERSION_HEADER_NAME = "X-GitHub-Api-Version";
@@ -76,6 +84,9 @@ public static class GitHubSetup
 
     // A run's log archive can be several megabytes, so it is given longer than an API page
     private static readonly TimeSpan LogStorageRequestTimeout = TimeSpan.FromSeconds(60);
+
+    // A manifest and its token are small, so a registry that takes longer than this is reported as failing
+    private static readonly TimeSpan RegistryRequestTimeout = TimeSpan.FromSeconds(15);
 
     // Only binds a method that is retried, so a timed-out attempt is followed by another
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
@@ -105,6 +116,7 @@ public static class GitHubSetup
 
         return services
             .AddLogStorageHttpClient()
+            .AddRegistryHttpClient()
             .AddBoardHttpClient()
             .AddHttpContextAccessor()
             .AddSingleton<IValidateOptions<GitHubOptions>, GitHubOptionsValidator>()
@@ -192,6 +204,7 @@ public static class GitHubSetup
             .AddSingleton<IRepoCollaboratorsService, RepoCollaboratorsService>()
             .AddSingleton<ISecurityAdvisoriesService, SecurityAdvisoriesService>()
             .AddSingleton<IAdvisoryViewService, AdvisoryViewService>()
+            .AddSingleton<IImageDigestService, ImageDigestService>()
             .AddSingleton<IRepoFileService, RepoFileService>()
             .AddSingleton<ITagViewService, TagViewService>()
             .AddSingleton<IReleaseService, ReleaseService>();
@@ -253,6 +266,17 @@ public static class GitHubSetup
         return services
             .AddHttpClient(name: LogStorageHttpClientName, configureClient: ConfigureLogStorageHttpClient)
             .ConfigurePrimaryHttpMessageHandler(CreateLogStoragePrimaryHandler)
+            .RedactLoggedHeaders(static _ => true)
+            .Services;
+    }
+
+    // A registry is read anonymously, so no token handler is added; every header is redacted from logs because a
+    // pull token is sent on the retried manifest request
+    private static IServiceCollection AddRegistryHttpClient(this IServiceCollection services)
+    {
+        return services
+            .AddHttpClient(name: RegistryHttpClientName, configureClient: ConfigureRegistryHttpClient)
+            .ConfigurePrimaryHttpMessageHandler(CreateRegistryPrimaryHandler)
             .RedactLoggedHeaders(static _ => true)
             .Services;
     }
@@ -406,6 +430,19 @@ public static class GitHubSetup
     private static void ConfigureLogStorageHttpClient(HttpClient client)
     {
         ConfigureCommonHttpClient(client: client, timeout: LogStorageRequestTimeout);
+    }
+
+    // A registry redirect would lead off the checked host, so a 3xx is surfaced and refused. The digest is taken over
+    // the bytes as sent, so no decompression is asked for
+    private static HttpMessageHandler CreateRegistryPrimaryHandler()
+    {
+        return new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false };
+    }
+
+    private static void ConfigureRegistryHttpClient(HttpClient client)
+    {
+        ConfigureCommonHttpClient(client: client, timeout: RegistryRequestTimeout);
+        client.MaxResponseContentBufferSize = MAX_REGISTRY_RESPONSE_SIZE;
     }
 
     private static void ConfigureHttpClient(IServiceProvider serviceProvider, HttpClient client)

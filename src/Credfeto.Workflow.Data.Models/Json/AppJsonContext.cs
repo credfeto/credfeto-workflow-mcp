@@ -15,6 +15,7 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(CommentEditResult))]
 [JsonSerializable(typeof(CommentViewResult))]
 [JsonSerializable(typeof(DependabotAlertsResult))]
+[JsonSerializable(typeof(ImageDigestResult))]
 [JsonSerializable(typeof(IssueAddSubIssueResponse))]
 [JsonSerializable(typeof(IssueCloseResponse))]
 [JsonSerializable(typeof(IssueCreateResponse))]
