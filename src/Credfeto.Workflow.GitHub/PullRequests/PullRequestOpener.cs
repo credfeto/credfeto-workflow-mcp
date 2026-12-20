@@ -140,6 +140,8 @@ internal sealed partial class PullRequestOpener
             );
         }
 
+        await this.RefuseAnotherClosingPullRequestAsync(pullRequest: pullRequest, cancellationToken: cancellationToken);
+
         string baseBranch = pullRequest.Base
             ?? await this.DefaultBaseAsync(pullRequest: pullRequest, cancellationToken: cancellationToken);
 
@@ -351,10 +353,7 @@ internal sealed partial class PullRequestOpener
 
         IReadOnlyList<PullRequestListEntry> matches =
         [
-            .. response.PullRequests.Where(entry =>
-                StringComparer.Ordinal.Equals(x: entry.Head, y: pullRequest.Head)
-                && IsFromHeadRepository(pullRequest: pullRequest, entry: entry)
-            ),
+            .. response.PullRequests.Where(entry => IsSameHead(pullRequest: pullRequest, entry: entry)),
         ];
 
         return matches.Count switch
@@ -365,6 +364,78 @@ internal sealed partial class PullRequestOpener
                 $"more than one open pull request exists for the --head in {pullRequest.Repository}"
             ),
         };
+    }
+
+    private static bool IsSameHead(NewPullRequest pullRequest, PullRequestListEntry entry)
+    {
+        return StringComparer.Ordinal.Equals(x: entry.Head, y: pullRequest.Head)
+            && IsFromHeadRepository(pullRequest: pullRequest, entry: entry);
+    }
+
+    // A second open pull request closing the same issue would race the first to close it, so the create is refused
+    // before anything is written; a body naming no issue needs no list, and a pull request that is closed or merged is
+    // never listed as open
+    private async ValueTask RefuseAnotherClosingPullRequestAsync(
+        NewPullRequest pullRequest,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<int> issues = ClosingKeywordParser.Parse(pullRequest.Body);
+
+        if (issues.Count == 0)
+        {
+            return;
+        }
+
+        PullRequestListResponse response = await this._pullRequestList.ListAsync(
+            repository: pullRequest.Repository,
+            issue: null,
+            head: null,
+            labels: null,
+            closingIssues: true,
+            cancellationToken: cancellationToken
+        );
+
+        IReadOnlyList<PullRequestListEntry> others =
+        [
+            .. response.PullRequests.Where(entry => !IsSameHead(pullRequest: pullRequest, entry: entry)),
+        ];
+
+        // Lowest issue number first, then lowest pull request number, so the same open pull requests always name the
+        // same one
+        foreach (int issue in issues.Order())
+        {
+            PullRequestListEntry? conflict = others
+                .Where(entry => ClosesIssue(repository: pullRequest.Repository, entry: entry, issue: issue))
+                .MinBy(entry => entry.Number);
+
+            if (conflict is not null)
+            {
+                throw ClosingConflict(repository: pullRequest.Repository, issue: issue, entry: conflict);
+            }
+        }
+    }
+
+    // GitHub repository names ignore case, so the closing reference's repository is matched the same way
+    private static bool ClosesIssue(string repository, PullRequestListEntry entry, int issue)
+    {
+        return entry.ClosingIssues is { } closing
+            && closing.Any(reference =>
+                reference.Number == issue
+                && StringComparer.OrdinalIgnoreCase.Equals(x: reference.Repository, y: repository)
+            );
+    }
+
+    // The URL is returned to the caller, so one GitHub listed in an unexpected shape is never passed on
+    private static PrCreateFailedException ClosingConflict(string repository, int issue, PullRequestListEntry entry)
+    {
+        return
+            CreatedItemUrl.TryParse(pattern: PullRequestUrl(), url: entry.Url.ToString(), out Uri? uri, out int number)
+            && number == entry.Number
+            ? new PrCreateFailedException($"another open pull request already closes #{issue} in {repository}: {uri}")
+            : new PrCreateFailedException(
+                $"unexpected result for the open pull request closing #{issue} in {repository}"
+            );
     }
 
     // GitHub repository names ignore case, so the head repository is matched the same way
