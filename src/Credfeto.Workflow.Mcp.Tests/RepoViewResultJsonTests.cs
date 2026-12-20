@@ -9,7 +9,7 @@ namespace Credfeto.Workflow.Mcp.Tests;
 public sealed class RepoViewResultJsonTests : TestBase
 {
     private const string JSON =
-        "{\"defaultBranch\":\"main\",\"visibility\":\"PUBLIC\",\"allowMergeCommit\":true,\"allowSquashMerge\":false,\"allowRebaseMerge\":true,\"description\":\"A workflow MCP server\"}";
+        "{\"defaultBranch\":\"main\",\"visibility\":\"PUBLIC\",\"allowMergeCommit\":true,\"allowSquashMerge\":false,\"allowRebaseMerge\":true,\"allowAutoMerge\":false,\"description\":\"A workflow MCP server\"}";
 
     private const string UNKNOWN_MERGE_METHODS_JSON =
         "{\"defaultBranch\":\"\",\"visibility\":\"PRIVATE\",\"description\":\"\"}";
@@ -23,6 +23,7 @@ public sealed class RepoViewResultJsonTests : TestBase
             AllowMergeCommit: true,
             AllowSquashMerge: false,
             AllowRebaseMerge: true,
+            AllowAutoMerge: false,
             Description: "A workflow MCP server"
         );
 
@@ -40,6 +41,7 @@ public sealed class RepoViewResultJsonTests : TestBase
             AllowMergeCommit: null,
             AllowSquashMerge: null,
             AllowRebaseMerge: null,
+            AllowAutoMerge: null,
             Description: string.Empty
         );
 

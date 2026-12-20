@@ -34,6 +34,7 @@ public sealed class WorkflowMcpRepoViewToolsTests : TestBase
             AllowMergeCommit: true,
             AllowSquashMerge: null,
             AllowRebaseMerge: false,
+            AllowAutoMerge: true,
             Description: "A workflow MCP server"
         );
         this._service.ViewAsync(repository: REPOSITORY, cancellationToken: Arg.Any<CancellationToken>())

@@ -28,7 +28,8 @@ public sealed class RepoViewServiceTests : GitHubClientTestBase
         string visibility = "\"PUBLIC\"",
         string mergeCommit = "true",
         string squashMerge = "false",
-        string rebaseMerge = "true"
+        string rebaseMerge = "true",
+        string autoMerge = "true"
     )
     {
         return "{\"data\":{\"repository\":{\"defaultBranchRef\":"
@@ -43,6 +44,8 @@ public sealed class RepoViewServiceTests : GitHubClientTestBase
             + squashMerge
             + ",\"rebaseMergeAllowed\":"
             + rebaseMerge
+            + ",\"autoMergeAllowed\":"
+            + autoMerge
             + "}}}";
     }
 
@@ -109,6 +112,7 @@ public sealed class RepoViewServiceTests : GitHubClientTestBase
                 AllowMergeCommit: true,
                 AllowSquashMerge: false,
                 AllowRebaseMerge: true,
+                AllowAutoMerge: true,
                 Description: "A workflow MCP server"
             ),
             actual: result
@@ -130,7 +134,7 @@ public sealed class RepoViewServiceTests : GitHubClientTestBase
         Assert.Equal(expected: "credfeto", actual: variables.GetProperty("o").GetString());
         Assert.Equal(expected: "credfeto-workflow-mcp", actual: variables.GetProperty("r").GetString());
         Assert.Equal(
-            expected: "query($o:String!,$r:String!){repository(owner:$o,name:$r){defaultBranchRef{name} description visibility mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}}",
+            expected: "query($o:String!,$r:String!){repository(owner:$o,name:$r){defaultBranchRef{name} description visibility mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed}}",
             actual: body.RootElement.GetProperty("query").GetString()
         );
     }
@@ -172,10 +176,33 @@ public sealed class RepoViewServiceTests : GitHubClientTestBase
                 AllowMergeCommit: null,
                 AllowSquashMerge: null,
                 AllowRebaseMerge: null,
+                AllowAutoMerge: null,
                 Description: string.Empty
             ),
             actual: result
         );
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("null", null)]
+    public async Task AutoMergeIsAsGitHubReportsItAsync(string autoMerge, bool? expected)
+    {
+        RepoViewResult result = await this.ViewAsync(Repository(autoMerge: autoMerge));
+
+        Assert.Equal(expected: expected, actual: result.AllowAutoMerge);
+    }
+
+    [Fact]
+    public async Task MissingAutoMergeIsNullAsync()
+    {
+        RepoViewResult result = await this.ViewAsync(
+            """{"data":{"repository":{"defaultBranchRef":{"name":"main"},"description":null,"visibility":"PUBLIC","mergeCommitAllowed":true,"squashMergeAllowed":true,"rebaseMergeAllowed":true}}}"""
+        );
+
+        Assert.Null(result.AllowAutoMerge);
+        Assert.Equal(expected: true, actual: result.AllowMergeCommit);
     }
 
     [Theory]

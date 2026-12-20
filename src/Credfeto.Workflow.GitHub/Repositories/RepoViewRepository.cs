@@ -10,5 +10,6 @@ internal sealed record RepoViewRepository(
     [property: JsonPropertyName("visibility")] string? Visibility,
     [property: JsonPropertyName("mergeCommitAllowed")] bool? MergeCommitAllowed,
     [property: JsonPropertyName("squashMergeAllowed")] bool? SquashMergeAllowed,
-    [property: JsonPropertyName("rebaseMergeAllowed")] bool? RebaseMergeAllowed
+    [property: JsonPropertyName("rebaseMergeAllowed")] bool? RebaseMergeAllowed,
+    [property: JsonPropertyName("autoMergeAllowed")] bool? AutoMergeAllowed
 );

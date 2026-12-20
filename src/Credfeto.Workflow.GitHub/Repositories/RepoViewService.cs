@@ -19,7 +19,7 @@ public sealed class RepoViewService : IRepoViewService
 
     // GraphQL rather than REST, because REST answers the merge methods as null to a caller without push access
     private const string VIEW_QUERY =
-        "query($o:String!,$r:String!){repository(owner:$o,name:$r){defaultBranchRef{name} description visibility mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}}";
+        "query($o:String!,$r:String!){repository(owner:$o,name:$r){defaultBranchRef{name} description visibility mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed}}";
 
     private readonly IGitHubGraphQlClient _graphQlClient;
 
@@ -86,6 +86,7 @@ public sealed class RepoViewService : IRepoViewService
             AllowMergeCommit: found.MergeCommitAllowed,
             AllowSquashMerge: found.SquashMergeAllowed,
             AllowRebaseMerge: found.RebaseMergeAllowed,
+            AllowAutoMerge: found.AutoMergeAllowed,
             Description: PullRequestViewText.Clean(found.Description)
         );
     }
