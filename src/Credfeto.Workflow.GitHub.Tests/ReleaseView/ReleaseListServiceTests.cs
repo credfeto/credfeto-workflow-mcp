@@ -25,6 +25,7 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
     private const string NOT_FOUND =
         "the repository credfeto/credfeto-workflow-mcp was not found, or the caller cannot see it";
     private const string PUBLISHED_AT = "2026-11-17T09:39:14Z";
+    private const string URL = "https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v1.0.0";
 
     private static string Node(
         string tag = "\"v1.0.0\"",
@@ -32,7 +33,8 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
         string draft = "false",
         string prerelease = "false",
         string latest = "false",
-        string publishedAt = "\"" + PUBLISHED_AT + "\""
+        string publishedAt = "\"" + PUBLISHED_AT + "\"",
+        string url = "\"" + URL + "\""
     )
     {
         return "{\"tagName\":"
@@ -47,6 +49,8 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
             + latest
             + ",\"publishedAt\":"
             + publishedAt
+            + ",\"url\":"
+            + url
             + "}";
     }
 
@@ -113,18 +117,13 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
     private ReleaseService CreateService(RecordingHttpMessageHandler upstream)
     {
         IHttpClientFactory httpClientFactory = MockHttpClientFactoryCreateClient(upstream);
-        GitHubRestClient rest = new(
-            httpClientFactory: httpClientFactory,
-            options: GitHubOptionsWith(),
-            logger: this.GetTypedLogger<GitHubRestClient>()
-        );
         GitHubGraphQlClient graphQl = new(
             httpClientFactory: httpClientFactory,
             options: GitHubOptionsWith(),
             logger: this.GetTypedLogger<GitHubGraphQlClient>()
         );
 
-        return new(restClient: rest, graphQlClient: graphQl);
+        return new(graphQl);
     }
 
     private async Task<ReleaseListResponse> ListAsync(
@@ -175,13 +174,15 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
                     tag: "\"v2.0.0\"",
                     name: "\"Release 2.0.0\"",
                     latest: "true",
-                    publishedAt: "\"2026-11-17T10:00:00Z\""
+                    publishedAt: "\"2026-11-17T10:00:00Z\"",
+                    url: "\"https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v2.0.0\""
                 ),
                 Node(
                     tag: "\"v2.1.0-beta\"",
                     name: "\"Beta\"",
                     prerelease: "true",
-                    publishedAt: "\"2026-11-16T10:00:00Z\""
+                    publishedAt: "\"2026-11-16T10:00:00Z\"",
+                    url: "\"https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v2.1.0-beta\""
                 )
             )
         );
@@ -197,6 +198,7 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
                     PublishedAt: "2026-11-17T10:00:00Z",
                     IsLatest: true,
                     IsPrerelease: false,
+                    Url: new("https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v2.0.0"),
                     Name: "Release 2.0.0"
                 ),
                 new ReleaseSummary(
@@ -204,6 +206,7 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
                     PublishedAt: "2026-11-16T10:00:00Z",
                     IsLatest: false,
                     IsPrerelease: true,
+                    Url: new("https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v2.1.0-beta"),
                     Name: "Beta"
                 ),
             ],
@@ -231,6 +234,7 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
             actualString: query,
             comparisonType: StringComparison.Ordinal
         );
+        Assert.Contains(expectedSubstring: " url}", actualString: query, comparisonType: StringComparison.Ordinal);
         Assert.DoesNotContain(
             expectedSubstring: "description",
             actualString: query,
@@ -305,7 +309,7 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
         using RecordingHttpMessageHandler upstream = new(_ =>
             Page(
                 Node(tag: "\"v1.0.0\""),
-                Node(tag: "\"v2.0.0-draft\"", draft: "true", publishedAt: "null"),
+                Node(tag: "\"v2.0.0-draft\"", draft: "true", publishedAt: "null", url: "null"),
                 Node(tag: "\"v0.9.0\"", publishedAt: "\"2026-01-01T00:00:00Z\"")
             )
         );
@@ -326,6 +330,18 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
         ReleaseListResponse response = await this.ListAsync(upstream);
 
         Assert.Equal(expected: "-", actual: Assert.Single(response.Releases).Name);
+    }
+
+    [Theory]
+    [InlineData("https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v1.0.0")]
+    [InlineData("http://github.example/credfeto/credfeto-workflow-mcp/releases/tag/v1.0.0")]
+    public async Task AWebLinkIsTheUrlAsync(string url)
+    {
+        using RecordingHttpMessageHandler upstream = new(_ => Page(Node(url: "\"" + url + "\"")));
+
+        ReleaseListResponse response = await this.ListAsync(upstream);
+
+        Assert.Equal(expected: new Uri(url), actual: Assert.Single(response.Releases).Url);
     }
 
     [Fact]
@@ -546,6 +562,9 @@ public sealed class ReleaseListServiceTests : GitHubClientTestBase
     [InlineData("\"isDraft\":false", "\"isDraft\":null")]
     [InlineData("\"isLatest\":false", "\"isLatest\":null")]
     [InlineData("\"isPrerelease\":false", "\"isPrerelease\":null")]
+    [InlineData("\"url\":\"" + URL + "\"", "\"url\":null")]
+    [InlineData("\"url\":\"" + URL + "\"", "\"url\":\"releases/tag/v1.0.0\"")]
+    [InlineData("\"url\":\"" + URL + "\"", "\"url\":\"ftp://github.com/credfeto/credfeto-workflow-mcp\"")]
     [InlineData("\"nodes\":[" + "{", "\"nodes\":[null,{")]
     [InlineData("\"nodes\":[", "\"nodes\":null,\"unused\":[")]
     [InlineData("\"totalCount\":1", "\"totalCount\":null")]

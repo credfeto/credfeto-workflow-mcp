@@ -342,6 +342,8 @@ Content-Type: application/json
 # repositoryOwner matches a user or an organisation; a null repositoryOwner means the owner is missing or the caller
 # cannot see it. "a" is false to leave archived repositories out and is omitted to include them. Follow
 # pageInfo.endCursor as "c" while hasNextPage is true; a totalCount above 1000 is refused before any further page.
+# The description is read so the text filter can match it as well as the name; the filter runs on the listing, so
+# it never changes the request.
 POST {{apiBaseUrl}}graphql
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json
@@ -350,7 +352,7 @@ User-Agent: credfeto-workflow-mcp
 Content-Type: application/json
 
 {
-  "query": "query($o:String!,$c:String,$a:Boolean){repositoryOwner(login:$o){repositories(first:100,after:$c,isArchived:$a,ownerAffiliations:[OWNER],orderBy:{field:NAME,direction:ASC}){totalCount pageInfo{hasNextPage endCursor} nodes{nameWithOwner visibility isArchived defaultBranchRef{name}}}}}",
+  "query": "query($o:String!,$c:String,$a:Boolean){repositoryOwner(login:$o){repositories(first:100,after:$c,isArchived:$a,ownerAffiliations:[OWNER],orderBy:{field:NAME,direction:ASC}){totalCount pageInfo{hasNextPage endCursor} nodes{nameWithOwner description visibility isArchived defaultBranchRef{name}}}}}",
   "variables": {
     "o": "credfeto",
     "c": null,
@@ -580,7 +582,7 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: a branch's head and its classic branch protection required checks (branch_required_checks)
+### REST: a branch's head and its classic branch protection required checks (pr_checks requiredOnly)
 # A '#' in the branch name is sent as %23; '/' is sent as is. A 404 means the branch or the repository
 # is missing, which the repository request below tells apart.
 GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/branches/main
@@ -589,7 +591,7 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: the ruleset rules that apply to a branch (branch_required_checks)
+### REST: the ruleset rules that apply to a branch (pr_checks requiredOnly)
 # Follow the Link header's rel="next" URL until there is none. A 403 saying "Upgrade to GitHub Pro or
 # make this repository public" means rulesets are unavailable, so the branch has no ruleset checks.
 GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/rules/branches/main?per_page=100
@@ -598,7 +600,7 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: the repository, only after the branch request returned 404 (branch_required_checks)
+### REST: the repository, only after the branch request returned 404 (pr_checks requiredOnly)
 # A 200 means the branch is missing; a 404 means the repository is missing or the caller cannot see it.
 GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp
 Authorization: Bearer {{token}}
@@ -615,16 +617,16 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: a pull request's number and creation time, read first so an issue number is reported as not found (pr_ready_at, pr_auto_merge_at)
+### REST: a pull request's number and creation time, read first so an issue number is reported as not found (pr_status)
 GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/pulls/115
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: a pull request's timeline, oldest first (pr_ready_at, pr_auto_merge_at)
-# Follow the Link header's rel="next" URL until there is none. pr_ready_at takes the last ready_for_review
-# event and pr_auto_merge_at the last auto_merge_enabled event; either fails rather than read a partial timeline.
+### REST: a pull request's timeline, oldest first (pr_status)
+# Follow the Link header's rel="next" URL until there is none. pr_status takes readyAt from the last ready_for_review
+# event and autoMergeEnabledAt from the last auto_merge_enabled event; it fails rather than read a partial timeline.
 GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/issues/115/timeline?per_page=100
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json
@@ -796,30 +798,13 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
-### REST: a repository's latest release (release_view)
-# Only tag_name, published_at, html_url and name are read; the release notes (body) are ignored. A release without
-# a tag_name or an absolute http(s) html_url is refused. Control characters in the read fields are replaced with spaces.
-# A 404 means there is no latest release or the repository is missing, which the repository read below tells apart.
-GET {{apiBaseUrl}}repos/actions/checkout/releases/latest
-Authorization: Bearer {{token}}
-Accept: application/vnd.github+json
-X-GitHub-Api-Version: 2026-03-10
-User-Agent: credfeto-workflow-mcp
-
-### REST: whether the repository exists after the latest release answered 404 (release_view)
-# A 404 here means the repository is missing or hidden; any success means the repository has no latest release.
-GET {{apiBaseUrl}}repos/octocat/Hello-World
-Authorization: Bearer {{token}}
-Accept: application/vnd.github+json
-X-GitHub-Api-Version: 2026-03-10
-User-Agent: credfeto-workflow-mcp
-
 ### GraphQL: a repository's releases, 100 a page (release_list)
 # The release notes (description) are never asked for. Drafts are left out of the result, and the releases are
 # sorted by publishedAt, then tag, both descending as ordinal text. Follow pageInfo.endCursor as "c" while
 # hasNextPage is true, reading no more pages than totalCount allows; more than 1000 non-draft releases is refused.
 # An error saying "Could not resolve to a Repository", or a null repository, means the repository is missing or the
-# caller cannot see it. Control characters in the read fields are replaced with spaces.
+# caller cannot see it. Control characters in the read fields are replaced with spaces. A published release without
+# an absolute http(s) url is refused.
 POST {{apiBaseUrl}}graphql
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json
@@ -828,24 +813,13 @@ User-Agent: credfeto-workflow-mcp
 Content-Type: application/json
 
 {
-  "query": "query($o:String!,$r:String!,$c:String){repository(owner:$o,name:$r){releases(first:100,after:$c,orderBy:{field:CREATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{tagName name isDraft isPrerelease isLatest publishedAt}}}}",
+  "query": "query($o:String!,$r:String!,$c:String){repository(owner:$o,name:$r){releases(first:100,after:$c,orderBy:{field:CREATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{tagName name isDraft isPrerelease isLatest publishedAt url}}}}",
   "variables": {
     "o": "actions",
     "r": "checkout",
     "c": null
   }
 }
-
-### REST: search an owner's repository names and descriptions for text (repo_search)
-# q is "in:name,description <words> user:<owner>", plus "archived:false" unless archived repositories are wanted,
-# URL-encoded as one value; "user:" matches organisations too. per_page is the limit plus one, at most 100, so a
-# further match shows the result is truncated, as does a total_count above the limit. A 422 means the owner is
-# missing, or the caller cannot search it. The repositories are sorted by name.
-GET {{apiBaseUrl}}search/repositories?q=in%3Aname%2Cdescription%20workflow%20user%3Acredfeto%20archived%3Afalse&per_page=31
-Authorization: Bearer {{token}}
-Accept: application/vnd.github+json
-X-GitHub-Api-Version: 2026-03-10
-User-Agent: credfeto-workflow-mcp
 
 ### REST: a repository's labels, before creating the missing ones (issue_create)
 # Read in full, following the Link header's next page; a label is matched without regard to case.
@@ -934,7 +908,7 @@ Content-Type: application/json
 ### REST: post a top-level comment on a pull request or an issue (comment_add; never retried)
 # A pull request's conversation comments are issue comments, so this takes either number. The html_url names
 # /pull/ or /issues/ whichever GitHub answers with. A 400, 401, 403, 404, 410 or 422 means the comment was not
-# posted; any other failure means it may have been posted, so check with issue_comments before trying again.
+# posted; any other failure means it may have been posted, so check with issue_view before trying again.
 POST {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/issues/31/comments
 Authorization: Bearer {{token}}
 Accept: application/vnd.github+json

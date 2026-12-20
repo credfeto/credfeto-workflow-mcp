@@ -17,6 +17,7 @@ namespace Credfeto.Workflow.Mcp.Tests;
 public sealed class WorkflowMcpRepoListToolsTests : TestBase
 {
     private const string OWNER = "credfeto";
+    private const string TEXT = "workflow mcp";
 
     private readonly IRepositoryListService _service;
 
@@ -45,6 +46,7 @@ public sealed class WorkflowMcpRepoListToolsTests : TestBase
         this._service.ListAsync(
                 owner: OWNER,
                 includeArchived: includeArchived,
+                text: TEXT,
                 cancellationToken: Arg.Any<CancellationToken>()
             )
             .Returns(expected);
@@ -55,10 +57,15 @@ public sealed class WorkflowMcpRepoListToolsTests : TestBase
     }
 
     [Fact]
-    public async Task RepoListArchivedRepositoriesAreExcludedByDefaultAsync()
+    public async Task RepoListArchivedRepositoriesAreExcludedAndNoTextIsGivenByDefaultAsync()
     {
         RepositoryListResponse expected = new(Owner: OWNER, Repositories: []);
-        this._service.ListAsync(owner: OWNER, includeArchived: false, cancellationToken: Arg.Any<CancellationToken>())
+        this._service.ListAsync(
+                owner: OWNER,
+                includeArchived: false,
+                text: null,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
             .Returns(expected);
 
         RepositoryListResponse actual = await WorkflowMcpTools.RepoListAsync(
@@ -108,6 +115,7 @@ public sealed class WorkflowMcpRepoListToolsTests : TestBase
             new OwnerNotFoundException("the owner credfeto was not found, or the caller cannot see it"),
             new RepositoryListFailedException("could not list the repositories of " + OWNER),
             new RepositoryListRefusedException(OWNER + " has more than 1000 repositories to list"),
+            new IssueSearchRefusedException("text refused: token"),
         ];
     }
 
@@ -116,6 +124,7 @@ public sealed class WorkflowMcpRepoListToolsTests : TestBase
         this._service.ListAsync(
                 owner: OWNER,
                 includeArchived: Arg.Any<bool>(),
+                text: Arg.Any<string?>(),
                 cancellationToken: Arg.Any<CancellationToken>()
             )
             .ThrowsAsync(failure);
@@ -127,6 +136,7 @@ public sealed class WorkflowMcpRepoListToolsTests : TestBase
             owner: OWNER,
             service: this._service,
             includeArchived: includeArchived,
+            text: TEXT,
             cancellationToken: this.CancellationToken()
         );
     }

@@ -41,7 +41,6 @@ public sealed class McpSetupTests : TestBase
     {
         return AddMockedPullRequestServices(services)
             .AddMockedService<IPullRequestCommentsReader>()
-            .AddMockedService<IRequiredChecksReader>()
             .AddMockedService<IBranchCompareService>()
             .AddMockedService<IPullRequestService>()
             .AddMockedService<IPullRequestListService>()
@@ -57,7 +56,6 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IIssueSearchService>()
             .AddMockedService<IPrSearchService>()
             .AddMockedService<ICodeSearchService>()
-            .AddMockedService<IRepoSearchService>()
             .AddMockedService<IRepoFileService>()
             .AddMockedService<ITagViewService>()
             .AddMockedService<IReleaseService>()
@@ -100,7 +98,6 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<ICommentViewService>()
             .AddMockedService<IBodyCheckService>()
             .AddMockedService<IPrChecksService>()
-            .AddMockedService<ICommitCheckRunsService>()
             .AddMockedService<IPrPostMergeRunsService>()
             .AddMockedService<IPrChecksWaitService>()
             .AddMockedService<IClosingIssueLabelsService>()

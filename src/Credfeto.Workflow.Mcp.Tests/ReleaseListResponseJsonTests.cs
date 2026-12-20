@@ -9,7 +9,7 @@ namespace Credfeto.Workflow.Mcp.Tests;
 public sealed class ReleaseListResponseJsonTests : TestBase
 {
     private const string JSON =
-        "{\"repository\":\"credfeto/credfeto-workflow-mcp\",\"releases\":[{\"tag\":\"v1.9.1\",\"publishedAt\":\"2026-11-17T10:00:00Z\",\"isLatest\":false,\"isPrerelease\":false,\"name\":\"-\"},{\"tag\":\"v2.0.0\",\"publishedAt\":\"2026-11-16T10:00:00Z\",\"isLatest\":true,\"isPrerelease\":true,\"name\":\"Release 2.0.0\"}]}";
+        "{\"repository\":\"credfeto/credfeto-workflow-mcp\",\"releases\":[{\"tag\":\"v1.9.1\",\"publishedAt\":\"2026-11-17T10:00:00Z\",\"isLatest\":false,\"isPrerelease\":false,\"url\":\"https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v1.9.1\",\"name\":\"-\"},{\"tag\":\"v2.0.0\",\"publishedAt\":\"2026-11-16T10:00:00Z\",\"isLatest\":true,\"isPrerelease\":true,\"url\":\"https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v2.0.0\",\"name\":\"Release 2.0.0\"}]}";
 
     [Fact]
     public void AResponseSerialises()
@@ -23,6 +23,7 @@ public sealed class ReleaseListResponseJsonTests : TestBase
                     PublishedAt: "2026-11-17T10:00:00Z",
                     IsLatest: false,
                     IsPrerelease: false,
+                    Url: new("https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v1.9.1"),
                     Name: "-"
                 ),
                 new ReleaseSummary(
@@ -30,6 +31,7 @@ public sealed class ReleaseListResponseJsonTests : TestBase
                     PublishedAt: "2026-11-16T10:00:00Z",
                     IsLatest: true,
                     IsPrerelease: true,
+                    Url: new("https://github.com/credfeto/credfeto-workflow-mcp/releases/tag/v2.0.0"),
                     Name: "Release 2.0.0"
                 ),
             ]

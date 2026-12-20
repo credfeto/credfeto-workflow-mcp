@@ -11,5 +11,6 @@ internal sealed record ReleaseListNode(
     [property: JsonPropertyName("isDraft")] bool? IsDraft,
     [property: JsonPropertyName("isPrerelease")] bool? IsPrerelease,
     [property: JsonPropertyName("isLatest")] bool? IsLatest,
-    [property: JsonPropertyName("publishedAt")] string? PublishedAt
+    [property: JsonPropertyName("publishedAt")] string? PublishedAt,
+    [property: JsonPropertyName("url")] string? Url
 );

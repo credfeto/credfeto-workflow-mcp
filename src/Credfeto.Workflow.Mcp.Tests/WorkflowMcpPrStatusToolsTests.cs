@@ -50,6 +50,7 @@ public sealed class WorkflowMcpPrStatusToolsTests : TestBase
             Board: null,
             ReadyAt: "2026-01-01T00:00:00Z",
             ReadySource: "created",
+            AutoMergeEnabledAt: "-",
             Checks: new(Verdict: PrChecksVerdict.NoChecks, Failing: [], Pending: []),
             Activity: new(Comments: 0, Reviews: 0, Threads: 0, Unresolved: 0, SinceReady: 0, Last: null)
         );
@@ -105,6 +106,7 @@ public sealed class WorkflowMcpPrStatusToolsTests : TestBase
                 "the head of pull request " + REFERENCE + " changed while its status was being read"
             ),
             new PrReadyAtFailedException("could not read when pull request " + REFERENCE + " became ready for review"),
+            new PrAutoMergeAtFailedException("could not read when auto-merge was enabled on " + REFERENCE),
             new CommitNotFoundException("commit was not found"),
             new BranchNotFoundException("branch was not found"),
             new RepositoryNotFoundException("repository was not found"),

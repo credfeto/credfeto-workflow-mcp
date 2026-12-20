@@ -32,6 +32,7 @@ public sealed class PrStatusService : IPrStatusService
         PullRequestViewFields.ChangedFiles,
     ];
 
+    private readonly IPrAutoMergeAtService _autoMergeAtService;
     private readonly IPrChecksService _checksService;
     private readonly IPullRequestCommentsReader _commentsReader;
     private readonly IPrReadyAtService _readyAtService;
@@ -43,7 +44,8 @@ public sealed class PrStatusService : IPrStatusService
         IPrChecksService checksService,
         IWorkflowStatusCheckService statusCheckService,
         IPullRequestCommentsReader commentsReader,
-        IPrReadyAtService readyAtService
+        IPrReadyAtService readyAtService,
+        IPrAutoMergeAtService autoMergeAtService
     )
     {
         this._viewService = viewService;
@@ -51,6 +53,7 @@ public sealed class PrStatusService : IPrStatusService
         this._statusCheckService = statusCheckService;
         this._commentsReader = commentsReader;
         this._readyAtService = readyAtService;
+        this._autoMergeAtService = autoMergeAtService;
     }
 
     public async ValueTask<PrStatusResponse> ReadAsync(
@@ -104,7 +107,20 @@ public sealed class PrStatusService : IPrStatusService
             cancellationToken: cancellationToken
         );
 
-        return Build(view: view, checks: checks, board: board, comments: comments, readyAt: readyAt);
+        PrAutoMergeAtResponse autoMergeAt = await this._autoMergeAtService.ReadAsync(
+            repository: repository,
+            pullRequest: pullRequest,
+            cancellationToken: cancellationToken
+        );
+
+        return Build(
+            view: view,
+            checks: checks,
+            board: board,
+            comments: comments,
+            readyAt: readyAt,
+            autoMergeAt: autoMergeAt
+        );
     }
 
     private async ValueTask<string?> ReadBoardAsync(
@@ -136,7 +152,8 @@ public sealed class PrStatusService : IPrStatusService
         PrChecksResponse checks,
         string? board,
         PullRequestComments comments,
-        PrReadyAtResponse readyAt
+        PrReadyAtResponse readyAt,
+        PrAutoMergeAtResponse autoMergeAt
     )
     {
         string reference = view.Pr;
@@ -161,6 +178,7 @@ public sealed class PrStatusService : IPrStatusService
             Board: board,
             ReadyAt: readyAt.ReadyAt,
             ReadySource: readyAt.Source,
+            AutoMergeEnabledAt: autoMergeAt.EnabledAt,
             Checks: new(
                 Verdict: checks.Verdict,
                 Failing: Names(checks: checks, verdict: PrChecksVerdict.Failed),

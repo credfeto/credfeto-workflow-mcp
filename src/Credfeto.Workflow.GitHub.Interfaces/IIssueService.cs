@@ -6,17 +6,11 @@ namespace Credfeto.Workflow.GitHub.Interfaces;
 
 public interface IIssueService
 {
-    // Every comment is read, whole, only when includeComments is set
+    // Comments are read only when includeComments is set or a since or author filter is given
     ValueTask<IssueViewResponse> ViewAsync(
         string repository,
         int issue,
         bool includeComments,
-        CancellationToken cancellationToken
-    );
-
-    ValueTask<IssueComments> CommentsAsync(
-        string repository,
-        int issue,
         string? since,
         string? author,
         CancellationToken cancellationToken

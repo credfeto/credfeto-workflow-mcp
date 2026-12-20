@@ -163,7 +163,8 @@ public sealed class PrStatusParityTests : GitHubClientTestBase
             checksService: checks,
             statusCheckService: statusCheck,
             commentsReader: CreateComments(),
-            readyAtService: CreateReadyAt()
+            readyAtService: CreateReadyAt(),
+            autoMergeAtService: CreateAutoMergeAt()
         );
     }
 
@@ -241,5 +242,19 @@ public sealed class PrStatusParityTests : GitHubClientTestBase
             .Returns(new PrReadyAtResponse(ReadyAt: "2026-01-01T00:00:00Z", Source: PrReadyAtService.SOURCE_CREATED));
 
         return readyAt;
+    }
+
+    private static IPrAutoMergeAtService CreateAutoMergeAt()
+    {
+        IPrAutoMergeAtService autoMergeAt = GetSubstitute<IPrAutoMergeAtService>();
+        _ = autoMergeAt
+            .ReadAsync(
+                repository: Arg.Any<string>(),
+                pullRequest: Arg.Any<int>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(new PrAutoMergeAtResponse(Pr: 73, EnabledAt: PrAutoMergeAtService.NEVER_ENABLED));
+
+        return autoMergeAt;
     }
 }

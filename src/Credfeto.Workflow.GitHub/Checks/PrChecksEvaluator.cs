@@ -113,6 +113,7 @@ internal static class PrChecksEvaluator
             AppId: run.App?.Id,
             IsStatus: false,
             Id: ValidId(id: run.Id, kind: "check run"),
+            Status: run.Status,
             Conclusion: run.Conclusion,
             Verdict: RunVerdict(run.Conclusion),
             CompletedAt: run.CompletedAt,
@@ -133,6 +134,7 @@ internal static class PrChecksEvaluator
             AppId: null,
             IsStatus: true,
             Id: ValidId(id: status.Id, kind: "commit status"),
+            Status: null,
             Conclusion: null,
             Verdict: StatusVerdict(status.State),
             CompletedAt: status.UpdatedAt,
@@ -265,7 +267,9 @@ internal static class PrChecksEvaluator
             Reported: true,
             Kind: worst.IsStatus ? PrCheckKind.Status : PrCheckKind.CheckRun,
             WorkflowRunId: job?.WorkflowRunId,
-            JobId: job?.JobId
+            JobId: job?.JobId,
+            AppId: worst.AppId,
+            Status: worst.Status is null ? null : UpstreamText.ReplaceLineBreaking(worst.Status)
         );
     }
 

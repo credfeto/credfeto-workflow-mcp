@@ -23,7 +23,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "comment_view",
         "issue_add_sub_issue",
         "issue_block",
-        "issue_comments",
         "issue_create",
         "issue_edit",
         "issue_list",
@@ -36,7 +35,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "label_history",
         "label_list",
         "label_remove",
-        "ping",
         "workflow_status_history",
     ];
 
@@ -56,9 +54,79 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [Fact]
     public void TheDeclaredToolsAreReadFromTheToolMethods()
     {
-        Assert.Contains(expected: "ping", collection: DeclaredToolNames.All, comparer: StringComparer.Ordinal);
         Assert.Contains(expected: "pr_view", collection: DeclaredToolNames.All, comparer: StringComparer.Ordinal);
         Assert.Contains(expected: "issue_close", collection: DeclaredToolNames.All, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void ThePingToolIsNotRegistered()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "ping", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void TheIssueCommentsToolIsNotRegistered()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "issue_comments", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void TheBranchRequiredChecksToolIsNotRegistered()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "branch_required_checks", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("pr_ready_at")]
+    [InlineData("pr_auto_merge_at")]
+    public void ToolsPrStatusReplacedAreNotRegistered(string replaced)
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: replaced, collection: names, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "pr_status", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void TheReleaseViewToolIsNotRegisteredWhileReleaseListIs()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "release_view", collection: names, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "release_list", collection: names, comparer: StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void TheRepoSearchToolIsNotRegisteredWhileRepoListIs()
+    {
+        string[] names =
+        [
+            .. this.ServiceProvider.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name),
+        ];
+
+        Assert.DoesNotContain(expected: "repo_search", collection: names, comparer: StringComparer.Ordinal);
+        Assert.Contains(expected: "repo_list", collection: names, comparer: StringComparer.Ordinal);
     }
 
     [Fact]
@@ -140,14 +208,11 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("pr_diff")]
     [InlineData("pr_list")]
     [InlineData("branch_compare")]
-    [InlineData("branch_required_checks")]
     [InlineData("issue_view")]
-    [InlineData("issue_comments")]
     [InlineData("issue_list")]
     [InlineData("issue_search")]
     [InlineData("pr_search")]
     [InlineData("code_search")]
-    [InlineData("repo_search")]
     [InlineData("repo_list")]
     [InlineData("workflow_list")]
     [InlineData("repo_dependabot_alerts")]
@@ -163,8 +228,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("pr_checks_wait")]
     [InlineData("pr_post_merge_runs")]
     [InlineData("pr_status")]
-    [InlineData("pr_ready_at")]
-    [InlineData("pr_auto_merge_at")]
     [InlineData("workflow_status_check")]
     [InlineData("workflow_board_items")]
     [InlineData("workflow_status_history")]
@@ -174,7 +237,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("run_view")]
     [InlineData("run_log")]
     [InlineData("tag_view")]
-    [InlineData("release_view")]
     [InlineData("release_list")]
     [InlineData("repo_view")]
     [InlineData("auth_status")]
@@ -224,11 +286,11 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void IssueViewTakesRepoAndIssueAndOptionalComments()
+    public void IssueViewTakesRepoAndIssueAndOptionalCommentsAndFilters()
     {
         JsonElement schema = this.GetTool("issue_view").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["comments", "issue", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["author", "comments", "issue", "repo", "since"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
     }
 
@@ -248,15 +310,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         JsonElement schema = this.GetTool("issue_plan_approval").ProtocolTool.InputSchema;
 
         Assert.Equal(expected: ["issue", "repo"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void IssueCommentsTakesRepoAndIssueAndOptionalFilters()
-    {
-        JsonElement schema = this.GetTool("issue_comments").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["author", "issue", "repo", "since"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
     }
 
@@ -389,15 +442,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void ReleaseViewTakesRepo()
-    {
-        JsonElement schema = this.GetTool("release_view").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["repo"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
     public void ReleaseListTakesRepo()
     {
         JsonElement schema = this.GetTool("release_list").ProtocolTool.InputSchema;
@@ -407,20 +451,11 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void RepoSearchTakesOwnerAndTextAndOptionalArchivedAndLimit()
-    {
-        JsonElement schema = this.GetTool("repo_search").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["includeArchived", "limit", "owner", "text"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["owner", "text"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void RepoListTakesOwnerAndOptionalArchived()
+    public void RepoListTakesOwnerAndOptionalArchivedAndText()
     {
         JsonElement schema = this.GetTool("repo_list").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["includeArchived", "owner"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["includeArchived", "owner", "text"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["owner"], actual: RequiredNames(schema));
     }
 
@@ -1099,17 +1134,8 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     {
         JsonElement schema = this.GetTool("pr_checks").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["all", "branch", "pr", "repo", "sha"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["all", "branch", "pr", "repo", "requiredOnly", "sha"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void CommitCheckRunsTakesRepoAndSha()
-    {
-        JsonElement schema = this.GetTool("commit_check_runs").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["repo", "sha"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["repo", "sha"], actual: RequiredNames(schema));
     }
 
     [Fact]
@@ -1125,24 +1151,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     public void ClosingIssueLabelsTakesRepoAndPr()
     {
         JsonElement schema = this.GetTool("closing_issue_labels").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void PrReadyAtTakesRepoAndPr()
-    {
-        JsonElement schema = this.GetTool("pr_ready_at").ProtocolTool.InputSchema;
-
-        Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
-        Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
-    }
-
-    [Fact]
-    public void PrAutoMergeAtTakesRepoAndPr()
-    {
-        JsonElement schema = this.GetTool("pr_auto_merge_at").ProtocolTool.InputSchema;
 
         Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
@@ -1277,7 +1285,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         // Registered so each tool binds its reader as a service instead of a JSON argument
         return AddRepositoryMocks(services)
             .AddMockedService<IPullRequestCommentsReader>()
-            .AddMockedService<IRequiredChecksReader>()
             .AddMockedService<IBranchCompareService>()
             .AddMockedService<IPullRequestService>()
             .AddMockedService<IPullRequestListService>()
@@ -1319,7 +1326,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<ICommentViewService>()
             .AddMockedService<IBodyCheckService>()
             .AddMockedService<IPrChecksService>()
-            .AddMockedService<ICommitCheckRunsService>()
             .AddMockedService<IPrPostMergeRunsService>()
             .AddMockedService<IPrChecksWaitService>()
             .AddMockedService<IClosingIssueLabelsService>()
@@ -1334,7 +1340,6 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     private static IServiceCollection AddRepositoryMocks(IServiceCollection services)
     {
         return services
-            .AddMockedService<IRepoSearchService>()
             .AddMockedService<IRepoFileService>()
             .AddMockedService<ITagViewService>()
             .AddMockedService<IReleaseService>()

@@ -28,8 +28,15 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - label_add, label_remove and label_create accept the repository's own labels - #220
 - Build - target linux-x64 only so restore no longer pulls linux-arm64 runtime packs
 - SDK - Updated DotNet SDK to 11.0.101
+- issue_view gains since and author filters and accepts PR numbers - #212
+- pr_checks gains requiredOnly mode and returns app id, status and running count - #212
+- pr_status returns autoMergeEnabledAt - #212
+- release_list returns each release url - #212
+- repo_list gains a text filter - #212
 ### Deprecated
 ### Removed
+- Removed MCP tools ping, issue_comments, commit_check_runs and branch_required_checks - #212
+- Removed MCP tools pr_ready_at, pr_auto_merge_at, release_view and repo_search - #212
 ### Deployment Changes
 
 <!--

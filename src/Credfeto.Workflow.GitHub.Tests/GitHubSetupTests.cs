@@ -510,18 +510,6 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void RepoSearchServiceShouldBeRegistered()
-    {
-        this.RequireService<IRepoSearchService>();
-    }
-
-    [Fact]
-    public void RepoSearchServiceShouldBeOfCorrectType()
-    {
-        this.RequireServiceInCollectionFor<IRepoSearchService, RepoSearchService>();
-    }
-
-    [Fact]
     public void RepoFileServiceShouldBeRegistered()
     {
         this.RequireService<IRepoFileService>();
@@ -807,18 +795,6 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     public void PrChecksServiceShouldBeOfCorrectType()
     {
         this.RequireServiceInCollectionFor<IPrChecksService, PrChecksService>();
-    }
-
-    [Fact]
-    public void CommitCheckRunsServiceShouldBeRegistered()
-    {
-        this.RequireService<ICommitCheckRunsService>();
-    }
-
-    [Fact]
-    public void CommitCheckRunsServiceShouldBeOfCorrectType()
-    {
-        this.RequireServiceInCollectionFor<ICommitCheckRunsService, CommitCheckRunsService>();
     }
 
     [Fact]

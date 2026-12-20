@@ -9,6 +9,7 @@ public interface IRepositoryListService
     ValueTask<RepositoryListResponse> ListAsync(
         string owner,
         bool includeArchived,
+        string? text,
         CancellationToken cancellationToken
     );
 }
