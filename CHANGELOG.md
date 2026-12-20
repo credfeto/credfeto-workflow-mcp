@@ -27,6 +27,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
 - Priority label refusal in label_add/label_remove now names the agent-allowed alternative
+- pr_view: allow files to be requested together with other fields
 ### Changed
 - label_add, label_remove and label_create accept the repository's own labels - #220
 - Build - target linux-x64 only so restore no longer pulls linux-arm64 runtime packs
