@@ -20,6 +20,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - pr_checks and pr_checks_wait return the workflow run id and job id of Actions check runs
 - pr_post_merge_runs MCP tool judges the Actions runs on a merged pull request's merge commit - #208
 - comment_view and comment_edit MCP tools
+- Read-only `image_digest` tool to look up the current digest of a container image tag - #216
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
