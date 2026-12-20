@@ -22,6 +22,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - comment_view and comment_edit MCP tools
 - image_digest MCP tool looks up the current digest of a public container image tag - #216
 - branch_delete tool with safety checks (placeholder, #217)
+- repo_view reports whether a repository allows auto-merge (allowAutoMerge)
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
