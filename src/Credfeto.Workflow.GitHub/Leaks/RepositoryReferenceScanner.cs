@@ -11,9 +11,11 @@ public static partial class RepositoryReferenceScanner
     private const string OWNER = "(?<owner>[A-Za-z0-9][A-Za-z0-9-]*)";
     private const string NAME = "(?<name>[A-Za-z0-9_.-]+)";
 
-    // A host preceded by a single '.' is a different host (docs.github.com, gist.github.com), but an ellipsis is prose
+    // A host preceded by a single '.' is a different host (docs.github.com, gist.github.com), but an ellipsis is prose.
+    // After the host a colon is either an SSH remote (host:owner/name) or a port (host:443/owner/name); the port is
+    // skipped when what follows still reads as owner/name, otherwise the digits are read as an SSH owner
     private const string LINK =
-        @"(?<=^|[^A-Za-z0-9.-]|\.\.)\.*(?i:(www\.)?github\.com[:/]|api\.github\.com/repos/|raw\.githubusercontent\.com/|codeload\.github\.com/)"
+        @"(?<=^|[^A-Za-z0-9.-]|\.\.)\.*(?i:(www\.)?github\.com(/|:([0-9]+/)?)|api\.github\.com/repos/|raw\.githubusercontent\.com/|codeload\.github\.com/)"
         + OWNER
         + "/"
         + NAME;
