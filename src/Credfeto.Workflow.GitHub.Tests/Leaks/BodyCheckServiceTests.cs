@@ -22,6 +22,8 @@ public sealed class BodyCheckServiceTests : TestBase
 {
     private const string TARGET = "credfeto/public-repo";
 
+    private const string OTHER = "credfeto/other";
+
     private const string SECRET = "gh" + "p_abcdef";
 
     private const string EMPTY_BODY = "the body is empty";
@@ -143,6 +145,34 @@ public sealed class BodyCheckServiceTests : TestBase
         BodyCheckResult result = await this.CheckAsync("see secretorg/hidden#3");
 
         Assert.Equal(expected: BodyCheckOutcome.Passed, actual: result.Outcome);
+    }
+
+    [Theory]
+    [InlineData("see https://github.com:443/credfeto/other/pull/1")]
+    [InlineData("git clone git@github.com:credfeto/other.git")]
+    public async Task PublicRepositoryLinkIsLookedUpByItsOwnerAndNameAsync(string body)
+    {
+        this.GivenVisibility(repository: TARGET, visibility: RepositoryVisibility.PUBLIC);
+        this.GivenVisibility(repository: OTHER, visibility: RepositoryVisibility.PUBLIC);
+
+        BodyCheckResult result = await this.CheckAsync(body);
+
+        Assert.Equal(expected: BodyCheckOutcome.Passed, actual: result.Outcome);
+        await this.ReceivedOnlyLookupsOfTheTargetAndAsync(OTHER);
+    }
+
+    [Theory]
+    [InlineData("line one\nsee https://github.com:443/credfeto/other/pull/1")]
+    [InlineData("line one\ngit clone git@github.com:credfeto/other.git")]
+    public async Task PrivateRepositoryLinkIsRefusedWithItsLineAsync(string body)
+    {
+        this.GivenVisibility(repository: TARGET, visibility: RepositoryVisibility.PUBLIC);
+        this.GivenVisibility(repository: OTHER, visibility: RepositoryVisibility.PRIVATE);
+
+        BodyCheckResult result = await this.CheckAsync(body);
+
+        AssertRefused(result: result, rule: "private repository", line: 2);
+        await this.ReceivedOnlyLookupsOfTheTargetAndAsync(OTHER);
     }
 
     [Fact]
@@ -268,6 +298,19 @@ public sealed class BodyCheckServiceTests : TestBase
         return this
             ._service.CheckAsync(repository: repository, body: body, cancellationToken: this.CancellationToken())
             .AsTask();
+    }
+
+    private async Task ReceivedOnlyLookupsOfTheTargetAndAsync(string repository)
+    {
+        await this
+            ._visibilityLookup.Received(1)
+            .GetVisibilityAsync(repository: TARGET, cancellationToken: Arg.Any<CancellationToken>());
+        await this
+            ._visibilityLookup.Received(1)
+            .GetVisibilityAsync(repository: repository, cancellationToken: Arg.Any<CancellationToken>());
+        await this
+            ._visibilityLookup.Received(2)
+            .GetVisibilityAsync(repository: Arg.Any<string>(), cancellationToken: Arg.Any<CancellationToken>());
     }
 
     private ValueTask<RepositoryVisibility> ReceivedNoLookupsAsync()

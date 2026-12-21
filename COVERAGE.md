@@ -25,4 +25,4 @@ excluded
 
 ---
 
-Captured at commit `7bc3cbaebc50d6bece3e9b2d1233c7227c0f1f18` on 2026-12-20.
+Captured at commit `2398b6aa7c40e0e3b11162c8e168f3ad54d9c043` on 2026-12-20.

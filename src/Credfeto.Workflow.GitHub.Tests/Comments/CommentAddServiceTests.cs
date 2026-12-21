@@ -28,6 +28,7 @@ public sealed class CommentAddServiceTests : GitHubClientTestBase
     private const int NUMBER = 31;
     private const string REFERENCE = REPOSITORY + "#31";
     private const string BODY = "## Summary\n\nThe comment text.";
+    private const string OTHER = "credfeto/other";
     private const string SECRET = "gh" + "p_abcdef";
 
     private const string ISSUE_URL = "https://github.com/credfeto/credfeto-workflow-mcp/issues/31#issuecomment-99";
@@ -318,6 +319,62 @@ public sealed class CommentAddServiceTests : GitHubClientTestBase
 
         AssertRefused(result: result, rule: "private repository", line: 2);
         Assert.Empty(upstream.Requests);
+    }
+
+    [Theory]
+    [InlineData("The comment text.\nsee https://github.com:443/credfeto/other/pull/1")]
+    [InlineData("The comment text.\ngit clone git@github.com:credfeto/other.git")]
+    public async Task PublicRepositoryLinkIsLookedUpByItsOwnerAndNameAndPostedAsync(string body)
+    {
+        this.GivenVisibility(repository: REPOSITORY, visibility: RepositoryVisibility.PUBLIC);
+        this.GivenVisibility(repository: OTHER, visibility: RepositoryVisibility.PUBLIC);
+        using RecordingHttpMessageHandler upstream = PostedAt(ISSUE_URL);
+
+        CommentAddResult result = await this.AddAsync(upstream: upstream, body: body);
+
+        AssertPosted(result: result, url: ISSUE_URL);
+        AssertSinglePost(upstream);
+        await this.ReceivedOnlyLookupsOfTheTargetAndOtherAsync();
+    }
+
+    [Theory]
+    [InlineData("line one\nsee https://github.com:443/credfeto/other/pull/1")]
+    [InlineData("line one\ngit clone git@github.com:credfeto/other.git")]
+    public async Task PrivateRepositoryLinkIsRefusedWithoutPostingAsync(string body)
+    {
+        this.GivenVisibility(repository: REPOSITORY, visibility: RepositoryVisibility.PUBLIC);
+        this.GivenVisibility(repository: OTHER, visibility: RepositoryVisibility.PRIVATE);
+        using RecordingHttpMessageHandler upstream = new(Unexpected);
+
+        CommentAddResult result = await this.AddAsync(upstream: upstream, body: body);
+
+        AssertRefused(result: result, rule: "private repository", line: 2);
+        Assert.Empty(upstream.Requests);
+        await this.ReceivedOnlyLookupsOfTheTargetAndOtherAsync();
+    }
+
+    private void GivenVisibility(string repository, RepositoryVisibility visibility)
+    {
+        Configure(
+            call: this._visibilityLookup.GetVisibilityAsync(
+                repository: repository,
+                cancellationToken: Arg.Any<CancellationToken>()
+            ),
+            visibility: visibility
+        );
+    }
+
+    private async Task ReceivedOnlyLookupsOfTheTargetAndOtherAsync()
+    {
+        await this
+            ._visibilityLookup.Received(1)
+            .GetVisibilityAsync(repository: REPOSITORY, cancellationToken: Arg.Any<CancellationToken>());
+        await this
+            ._visibilityLookup.Received(1)
+            .GetVisibilityAsync(repository: OTHER, cancellationToken: Arg.Any<CancellationToken>());
+        await this
+            ._visibilityLookup.Received(2)
+            .GetVisibilityAsync(repository: Arg.Any<string>(), cancellationToken: Arg.Any<CancellationToken>());
     }
 
     [Theory]
