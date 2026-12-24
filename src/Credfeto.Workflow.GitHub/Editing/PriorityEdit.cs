@@ -1,15 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
-using Credfeto.Workflow.GitHub.Interfaces.Models;
+using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
-using Credfeto.Workflow.GitHub.Issues;
-using Credfeto.Workflow.GitHub.Json;
 using Credfeto.Workflow.GitHub.Labels;
 
 namespace Credfeto.Workflow.GitHub.Editing;
@@ -22,8 +18,6 @@ internal static class PriorityEdit
     private const string SECURITY = "Security";
 
     private const string SECURITY_NEVER_REPLACED_RULE = "Security is never replaced";
-
-    private const string ALREADY_EXISTS = "already_exists";
 
     public static string? ValidPriority(string? priority)
     {
@@ -70,9 +64,9 @@ internal static class PriorityEdit
     }
 
     // GitHub creates a label it does not know with no colour, so a missing priority label is created first with its
-    // standard one. Returns why it could not be, or null when the label is there
-    public static async ValueTask<string?> EnsureLabelExistsAsync(
-        IGitHubRestClient restClient,
+    // standard one, along with any other label the repository's labels file defines and the repository lacks
+    public static async ValueTask<PriorityLabel> EnsureLabelExistsAsync(
+        IRepositoryLabelEnsurer labelEnsurer,
         EditRequest request,
         PriorityChange change,
         CancellationToken cancellationToken
@@ -80,71 +74,23 @@ internal static class PriorityEdit
     {
         if (change.LabelIsOnItem || change.NewPriority is not { } label)
         {
-            return null;
+            return PriorityLabel.Present;
         }
 
         try
         {
-            IReadOnlyList<IssueLabelResponse?> labels = await restClient.GetAllPagesAsync(
-                relativeUri: $"repos/{request.Repository}/labels?per_page=100",
-                pageTypeInfo: GitHubJsonContext.Default.IssueLabelResponseArray,
+            IReadOnlyList<string> created = await labelEnsurer.EnsureAsync(
+                repository: request.Repository,
+                neededLabels: [label],
                 cancellationToken: cancellationToken
             );
 
-            if (labels.Any(static existing => existing?.Name is null))
-            {
-                return $"could not read the labels of {request.Repository}";
-            }
-
-            if (labels.Any(existing => StringComparer.OrdinalIgnoreCase.Equals(x: existing?.Name, y: label)))
-            {
-                return null;
-            }
+            return new(Failure: null, CreatedNote: LabelCreation.CreatedNote(created));
         }
-        catch (Exception exception) when (ItemEdit.IsGitHubFailure(exception))
+        catch (RepositoryLabelsException exception)
         {
-            return $"could not read the labels of {request.Repository}";
-        }
-
-        return await CreateLabelAsync(
-            restClient: restClient,
-            repository: request.Repository,
-            label: label,
-            cancellationToken: cancellationToken
-        );
-    }
-
-    private static async ValueTask<string?> CreateLabelAsync(
-        IGitHubRestClient restClient,
-        string repository,
-        string label,
-        CancellationToken cancellationToken
-    )
-    {
-        StandardLabel? standard = StandardLabels.FindDefinition(label);
-
-        try
-        {
-            await restClient.PostAsync(
-                relativeUri: $"repos/{repository}/labels",
-                body: new LabelCreateRequest(Name: label, Color: standard?.Colour, Description: standard?.Description),
-                requestTypeInfo: GitHubJsonContext.Default.LabelCreateRequest,
-                responseTypeInfo: GitHubJsonContext.Default.IssueLabelResponse,
-                cancellationToken: cancellationToken
-            );
-
-            return null;
-        }
-        catch (HttpRequestException exception)
-            when (GitHubHttpFailure.HasErrorCode(exception: exception, code: ALREADY_EXISTS))
-        {
-            // The label was created by someone else between the listing and this call, which is what was wanted
-            return null;
-        }
-        catch (Exception exception) when (ItemEdit.IsGitHubFailure(exception))
-        {
-            // The label is one of the fixed priority names, so it is safe to name
-            return $"could not create the label '{label}' in {repository}";
+            // The ensurer's message is fixed text naming only the repository and the priority, one of the fixed names
+            return new(Failure: exception.Message, CreatedNote: null);
         }
     }
 
