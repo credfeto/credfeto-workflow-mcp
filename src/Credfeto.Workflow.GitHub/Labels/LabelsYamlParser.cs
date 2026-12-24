@@ -228,12 +228,11 @@ public static class LabelsYamlParser
 
     private static StandardLabel? ToLabel(Dictionary<string, string> entry)
     {
-        if (!entry.TryGetValue(key: NAME_KEY, value: out string? name) || name.Trim().Length == 0)
-        {
-            return null;
-        }
-
-        return entry.TryGetValue(key: COLOR_KEY, value: out string? color) && ValidColour(color) is { } colour
+        return
+            entry.TryGetValue(key: NAME_KEY, value: out string? name)
+            && name.Trim().Length != 0
+            && entry.TryGetValue(key: COLOR_KEY, value: out string? color)
+            && ValidColour(color) is { } colour
             ? new(
                 Name: name.Trim(),
                 Colour: colour,
