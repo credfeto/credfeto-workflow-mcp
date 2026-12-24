@@ -113,11 +113,13 @@ public sealed class RepositoryLabelEnsurer : IRepositoryLabelEnsurer
         HashSet<string> needed = [with(StringComparer.OrdinalIgnoreCase), .. missing];
 
         return missing
-            .Select(label => new LabelTarget(
-                Name: label,
-                Definition: byName.GetValueOrDefault(label) ?? StandardLabels.FindDefinition(label),
-                Needed: true
-            ))
+            .Select(label =>
+            {
+                StandardLabel? fromFile = byName.GetValueOrDefault(label);
+                StandardLabel? definition = fromFile ?? StandardLabels.FindDefinition(label);
+
+                return new LabelTarget(Name: label, Definition: definition, Needed: true);
+            })
             .Concat(
                 definitions
                     .Where(label => !present.Contains(label.Name) && !needed.Contains(label.Name))

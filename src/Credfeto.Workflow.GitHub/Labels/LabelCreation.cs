@@ -42,15 +42,15 @@ internal static class LabelCreation
         CancellationToken cancellationToken
     )
     {
+        string? colour = definition?.Colour;
+        string? description = definition?.Description;
+        LabelCreateRequest request = new(Name: name, Color: colour, Description: description);
+
         try
         {
-            await restClient.PostAsync(
+            _ = await restClient.PostAsync(
                 relativeUri: $"repos/{repository}/labels",
-                body: new LabelCreateRequest(
-                    Name: name,
-                    Color: definition?.Colour,
-                    Description: definition?.Description
-                ),
+                body: request,
                 requestTypeInfo: GitHubJsonContext.Default.LabelCreateRequest,
                 responseTypeInfo: GitHubJsonContext.Default.IssueLabelResponse,
                 cancellationToken: cancellationToken
