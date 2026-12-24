@@ -248,15 +248,18 @@ public sealed class LabelService : ILabelService
         CancellationToken cancellationToken
     )
     {
+        string labelsUri = $"repos/{requested.Repository}/labels";
+        LabelCreateRequest body = new(
+            Name: requested.Name,
+            Color: requested.Colour,
+            Description: requested.Description
+        );
+
         try
         {
             _ = await this._restClient.PostAsync(
-                relativeUri: $"repos/{requested.Repository}/labels",
-                body: new LabelCreateRequest(
-                    Name: requested.Name,
-                    Color: requested.Colour,
-                    Description: requested.Description
-                ),
+                relativeUri: labelsUri,
+                body: body,
                 requestTypeInfo: GitHubJsonContext.Default.LabelCreateRequest,
                 responseTypeInfo: GitHubJsonContext.Default.LabelResponse,
                 cancellationToken: cancellationToken
@@ -303,13 +306,15 @@ public sealed class LabelService : ILabelService
             return requested with { Outcome = LabelCreateOutcome.Unchanged };
         }
 
+        LabelUpdateRequest body = new(
+            NewName: requested.Name,
+            Color: requested.Colour,
+            Description: requested.Description
+        );
+
         _ = await this._restClient.PatchAsync(
             relativeUri: labelUri,
-            body: new LabelUpdateRequest(
-                NewName: requested.Name,
-                Color: requested.Colour,
-                Description: requested.Description
-            ),
+            body: body,
             requestTypeInfo: GitHubJsonContext.Default.LabelUpdateRequest,
             responseTypeInfo: GitHubJsonContext.Default.LabelResponse,
             cancellationToken: cancellationToken
