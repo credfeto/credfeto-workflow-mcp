@@ -24,6 +24,8 @@ public sealed class IssueEditService : IIssueEditService
 
     private readonly AssignOverrideServices _assignOverride;
 
+    private readonly IRepositoryLabelEnsurer _labelEnsurer;
+
     private readonly ILabelFallbackWriter _labelFallbackWriter;
 
     private readonly ILeakChecker _leakChecker;
@@ -35,9 +37,11 @@ public sealed class IssueEditService : IIssueEditService
         ILeakChecker leakChecker,
         ILabelFallbackWriter labelFallbackWriter,
         IAssigneeFallbackWriter assigneeFallbackWriter,
-        IRepositoryVisibilityLookup visibilityLookup
+        IRepositoryVisibilityLookup visibilityLookup,
+        IRepositoryLabelEnsurer labelEnsurer
     )
     {
+        this._labelEnsurer = labelEnsurer;
         this._restClient = restClient;
         this._leakChecker = leakChecker;
         this._labelFallbackWriter = labelFallbackWriter;
@@ -165,25 +169,32 @@ public sealed class IssueEditService : IIssueEditService
             };
         }
 
-        string? labelFailure = await PriorityEdit.EnsureLabelExistsAsync(
-            restClient: this._restClient,
+        PriorityLabel priorityLabel = await PriorityEdit.EnsureLabelExistsAsync(
+            labelEnsurer: this._labelEnsurer,
             request: request,
             change: priority,
             cancellationToken: cancellationToken
         );
 
-        if (labelFailure is not null)
+        if (priorityLabel.Failure is { } labelFailure)
         {
             return NotEdited(request: request, reason: labelFailure);
         }
 
-        return await this.WriteAsync(
+        IssueEditResult result = await this.WriteAsync(
             request: request,
             state: state,
             login: login,
             priority: priority,
             cancellationToken: cancellationToken
         );
+
+        return priorityLabel.CreatedNote is { } createdNote
+            ? result with
+            {
+                Note = LabelCreation.WithCreatedNote(createdNote: createdNote, note: result.Note),
+            }
+            : result;
     }
 
     private async ValueTask<IssueEditResult> WriteAsync(

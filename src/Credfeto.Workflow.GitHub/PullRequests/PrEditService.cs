@@ -25,6 +25,8 @@ public sealed partial class PrEditService : IPrEditService
 
     private readonly AssignOverrideServices _assignOverride;
 
+    private readonly IRepositoryLabelEnsurer _labelEnsurer;
+
     private readonly ILeakChecker _leakChecker;
 
     private readonly IGitHubRestClient _restClient;
@@ -33,9 +35,11 @@ public sealed partial class PrEditService : IPrEditService
         IGitHubRestClient restClient,
         ILeakChecker leakChecker,
         IAssigneeFallbackWriter assigneeFallbackWriter,
-        IRepositoryVisibilityLookup visibilityLookup
+        IRepositoryVisibilityLookup visibilityLookup,
+        IRepositoryLabelEnsurer labelEnsurer
     )
     {
+        this._labelEnsurer = labelEnsurer;
         this._restClient = restClient;
         this._leakChecker = leakChecker;
         this._assignOverride = new(Writer: assigneeFallbackWriter, Visibility: visibilityLookup);
@@ -162,25 +166,33 @@ public sealed partial class PrEditService : IPrEditService
             };
         }
 
-        string? labelFailure = await PriorityEdit.EnsureLabelExistsAsync(
-            restClient: this._restClient,
+        PriorityLabel priorityLabel = await PriorityEdit.EnsureLabelExistsAsync(
+            labelEnsurer: this._labelEnsurer,
             request: request,
             change: priority,
             cancellationToken: cancellationToken
         );
 
-        if (labelFailure is not null)
+        if (priorityLabel.Failure is { } labelFailure)
         {
             return NotEdited(request: request, reason: labelFailure);
         }
 
-        return await this.WriteAsync(
+        PrEditResult result = await this.WriteAsync(
             request: request,
             state: state,
             login: login,
             priority: priority,
             cancellationToken: cancellationToken
         );
+
+        // The result has no note, so the created labels are named after the message
+        return priorityLabel.CreatedNote is { } createdNote
+            ? result with
+            {
+                Message = $"{result.Message}; {createdNote}",
+            }
+            : result;
     }
 
     private async ValueTask<PrEditResult> WriteAsync(

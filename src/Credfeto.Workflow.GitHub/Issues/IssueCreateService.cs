@@ -24,8 +24,6 @@ namespace Credfeto.Workflow.GitHub.Issues;
 
 public sealed class IssueCreateService : IIssueCreateService
 {
-    private const string ALREADY_EXISTS = "already_exists";
-
     private const string LABELS_PARAMETER = "labels";
 
     private const string BOARD_TOKEN_NOTE =
@@ -34,6 +32,7 @@ public sealed class IssueCreateService : IIssueCreateService
     private readonly IBoardFallbackWriter _boardFallbackWriter;
     private readonly IBoardWriter _boardWriter;
     private readonly IWorkflowBoardResolver _boardResolver;
+    private readonly IRepositoryLabelEnsurer _labelEnsurer;
     private readonly ILabelFallbackWriter _labelFallbackWriter;
     private readonly ILeakChecker _leakChecker;
     private readonly IGitHubRestClient _restClient;
@@ -46,9 +45,11 @@ public sealed class IssueCreateService : IIssueCreateService
         IWorkflowStatusResolver statusResolver,
         IBoardWriter boardWriter,
         IBoardFallbackWriter boardFallbackWriter,
-        ILabelFallbackWriter labelFallbackWriter
+        ILabelFallbackWriter labelFallbackWriter,
+        IRepositoryLabelEnsurer labelEnsurer
     )
     {
+        this._labelEnsurer = labelEnsurer;
         this._restClient = restClient;
         this._leakChecker = leakChecker;
         this._boardResolver = boardResolver;
@@ -197,7 +198,10 @@ public sealed class IssueCreateService : IIssueCreateService
         // issue behind; one the board token has to create is created after the issue
         CallerBoard? board = await this.ResolveBoardAsync(issue: issue, cancellationToken: cancellationToken);
 
-        await this.EnsureLabelsExistAsync(issue: issue, cancellationToken: cancellationToken);
+        string? createdLabelsNote = await this.EnsureLabelsExistAsync(
+            issue: issue,
+            cancellationToken: cancellationToken
+        );
 
         CreatedIssue created = await this.CreateIssueAsync(
             issue: issue,
@@ -221,7 +225,7 @@ public sealed class IssueCreateService : IIssueCreateService
         );
 
         // A failure that ends the call still names what else went wrong, so none of it is lost
-        string? unreported = JoinNotes(first: notAssigned, second: labelsNote);
+        string? unreported = JoinNotes(notAssigned, createdLabelsNote, labelsNote);
 
         string? boardNote = await this.PutOnBoardWithAssigneesAsync(
             issue: issue,
@@ -239,12 +243,12 @@ public sealed class IssueCreateService : IIssueCreateService
             };
         }
 
-        return new(Url: created.Url, Note: JoinNotes(first: labelsNote, second: boardNote));
+        return new(Url: created.Url, Note: JoinNotes(createdLabelsNote, labelsNote, boardNote));
     }
 
-    private static string? JoinNotes(string? first, string? second)
+    private static string? JoinNotes(params string?[] candidates)
     {
-        string[] notes = [.. new[] { first, second }.OfType<string>()];
+        string[] notes = [.. candidates.OfType<string>()];
 
         return notes.Length == 0 ? null : string.Join(separator: "; ", value: notes);
     }
@@ -404,82 +408,23 @@ public sealed class IssueCreateService : IIssueCreateService
         };
     }
 
-    private async ValueTask EnsureLabelsExistAsync(NewIssue issue, CancellationToken cancellationToken)
+    // Returns the note naming the labels that had to be created
+    private async ValueTask<string?> EnsureLabelsExistAsync(NewIssue issue, CancellationToken cancellationToken)
     {
-        IReadOnlyList<string> existing = await this.RepositoryLabelsAsync(
-            repository: issue.Repository,
-            cancellationToken: cancellationToken
-        );
-
-        HashSet<string> present = [with(StringComparer.OrdinalIgnoreCase), .. existing];
-
-        foreach (string label in issue.Labels.Where(label => !present.Contains(label)))
+        try
         {
-            await this.CreateLabelAsync(
+            IReadOnlyList<string> created = await this._labelEnsurer.EnsureAsync(
                 repository: issue.Repository,
-                label: label,
-                cancellationToken: cancellationToken
-            );
-        }
-    }
-
-    private async ValueTask<IReadOnlyList<string>> RepositoryLabelsAsync(
-        string repository,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            IReadOnlyList<IssueLabelResponse?> labels = await this._restClient.GetAllPagesAsync(
-                relativeUri: $"repos/{repository}/labels?per_page=100",
-                pageTypeInfo: GitHubJsonContext.Default.IssueLabelResponseArray,
+                neededLabels: issue.Labels,
                 cancellationToken: cancellationToken
             );
 
-            return
-            [
-                .. labels.Select(label =>
-                    label?.Name ?? throw new GitHubInvalidResponseException("GitHub returned a label without a name")
-                ),
-            ];
+            return LabelCreation.CreatedNote(created);
         }
-        catch (Exception exception) when (IsUpstreamFailure(exception))
+        catch (RepositoryLabelsException exception)
         {
-            // The upstream detail stays in the inner exception for diagnostics; callers only see the fixed message
-            throw new IssueCreateFailedException(
-                message: $"could not read the labels of {repository}",
-                innerException: exception
-            );
-        }
-    }
-
-    private async ValueTask CreateLabelAsync(string repository, string label, CancellationToken cancellationToken)
-    {
-        StandardLabel? standard = StandardLabels.FindDefinition(label);
-
-        try
-        {
-            await this._restClient.PostAsync(
-                relativeUri: $"repos/{repository}/labels",
-                body: new LabelCreateRequest(Name: label, Color: standard?.Colour, Description: standard?.Description),
-                requestTypeInfo: GitHubJsonContext.Default.LabelCreateRequest,
-                responseTypeInfo: GitHubJsonContext.Default.IssueLabelResponse,
-                cancellationToken: cancellationToken
-            );
-        }
-        catch (HttpRequestException exception)
-            when (GitHubHttpFailure.HasErrorCode(exception: exception, code: ALREADY_EXISTS))
-        {
-            // The label was created by someone else between the listing and this call, which is what was wanted
-        }
-        catch (Exception exception) when (IsUpstreamFailure(exception))
-        {
-            // The label has passed the usage and leak checks, so it is safe to name; the upstream detail stays in the
-            // inner exception for diagnostics
-            throw new IssueCreateFailedException(
-                message: $"could not create the label '{label}' in {repository}",
-                innerException: exception
-            );
+            // The ensurer's message is fixed text naming only the repository and a label the caller gave
+            throw new IssueCreateFailedException(message: exception.Message, innerException: exception);
         }
     }
 
