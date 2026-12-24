@@ -29,6 +29,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Priority label refusal in label_add/label_remove now names the agent-allowed alternative
 - pr_view: allow files to be requested together with other fields
 - Leak check misreads GitHub links with an explicit port (https://github.com:443/owner/repo)
+- issue_create and priority edits create missing labels from labels.yml on demand - #256
+- Missing labels are reported as created, using the board token when the caller is refused - #256
 ### Changed
 - label_add, label_remove and label_create accept the repository's own labels - #220
 - Build - target linux-x64 only so restore no longer pulls linux-arm64 runtime packs

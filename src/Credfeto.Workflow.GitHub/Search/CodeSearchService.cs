@@ -61,7 +61,7 @@ public sealed class CodeSearchService : ICodeSearchService
         {
             // Code search answers a repository it cannot see with a validation failure, not a 404, so the repository
             // is read first to tell a missing repository from a failed search
-            await this._restClient.GetAsync(
+            _ = await this._restClient.GetAsync(
                 relativeUri: $"repos/{validRepository}",
                 responseTypeInfo: GitHubJsonContext.Default.RepositoryResponse,
                 cancellationToken: cancellationToken

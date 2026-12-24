@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +11,7 @@ using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
 using Credfeto.Workflow.GitHub.Interfaces.Models;
 using Credfeto.Workflow.GitHub.Issues;
+using Credfeto.Workflow.GitHub.Labels;
 using Credfeto.Workflow.GitHub.Tests.Helpers;
 using Credfeto.Workflow.GitHub.Tests.Http;
 using NSubstitute;
@@ -45,6 +47,7 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
         // A substitute reports no board token unless a test configures one
         this.BoardFallbackWriter = GetSubstitute<IBoardFallbackWriter>();
         this.LabelFallbackWriter = GetSubstitute<ILabelFallbackWriter>();
+        this.BoardLabelCreator = GetSubstitute<IBoardLabelCreator>();
 
         this.LeakChecker.CheckRepositoryReferencesAsync(
                 repository: Arg.Any<string>(),
@@ -75,6 +78,18 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
     protected IBoardFallbackWriter BoardFallbackWriter { get; }
 
     protected ILabelFallbackWriter LabelFallbackWriter { get; }
+
+    protected IBoardLabelCreator BoardLabelCreator { get; }
+
+    protected static readonly Uri LabelsFileUri = new(
+        GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/contents/.github/labels.yml"
+    );
+
+    // The repository has no labels file, so only the labels the issue needs are created
+    protected static HttpResponseMessage NoLabelsFile()
+    {
+        return Responses.StatusWithJson(statusCode: HttpStatusCode.NotFound, json: """{"message":"Not Found"}""");
+    }
 
     protected static HttpResponseMessage Unexpected(int index)
     {
@@ -129,7 +144,8 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
             statusResolver: this.StatusResolver,
             boardWriter: this.BoardWriter,
             boardFallbackWriter: this.BoardFallbackWriter,
-            labelFallbackWriter: this.LabelFallbackWriter
+            labelFallbackWriter: this.LabelFallbackWriter,
+            labelEnsurer: new RepositoryLabelEnsurer(restClient: rest, boardLabelCreator: this.BoardLabelCreator)
         );
 
         return service

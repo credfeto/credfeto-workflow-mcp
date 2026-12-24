@@ -292,7 +292,7 @@ public sealed class WorkflowRunService : IWorkflowRunService
     {
         try
         {
-            await this._restClient.GetAsync(
+            _ = await this._restClient.GetAsync(
                 relativeUri: $"repos/{request.Repository}/actions/workflows/{request.Workflow}",
                 responseTypeInfo: GitHubJsonContext.Default.WorkflowResponse,
                 cancellationToken: cancellationToken

@@ -457,7 +457,7 @@ public sealed class PullRequestService : IPullRequestService
         {
             try
             {
-                await this._restClient.PostAsync(
+                _ = await this._restClient.PostAsync(
                     relativeUri: commentUri,
                     body: new IssueCommentCreateRequest(Body: comment),
                     requestTypeInfo: GitHubJsonContext.Default.IssueCommentCreateRequest,

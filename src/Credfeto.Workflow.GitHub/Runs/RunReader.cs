@@ -62,7 +62,7 @@ internal static class RunReader
     {
         try
         {
-            await restClient.GetAsync(
+            _ = await restClient.GetAsync(
                 relativeUri: $"repos/{repository}",
                 responseTypeInfo: GitHubJsonContext.Default.RepositoryResponse,
                 cancellationToken: cancellationToken
