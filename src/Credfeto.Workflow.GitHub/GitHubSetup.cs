@@ -215,7 +215,8 @@ public static class GitHubSetup
     {
         return services
             .AddSingleton<ILabelListService, LabelListService>()
-            .AddSingleton<ILabelHistoryReader, LabelHistoryReader>();
+            .AddSingleton<ILabelHistoryReader, LabelHistoryReader>()
+            .AddSingleton<IRepositoryLabelEnsurer, RepositoryLabelEnsurer>();
     }
 
     private static IServiceCollection AddBoardReadServices(this IServiceCollection services)
@@ -300,6 +301,10 @@ public static class GitHubSetup
                 logger: serviceProvider.GetRequiredService<ILogger<BoardFallbackWriter>>()
             ))
             .AddSingleton<ILabelFallbackWriter>(static serviceProvider => new LabelFallbackWriter(
+                restClient: BoardRestClient(serviceProvider),
+                options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>()
+            ))
+            .AddSingleton<IBoardLabelCreator>(static serviceProvider => new BoardLabelCreator(
                 restClient: BoardRestClient(serviceProvider),
                 options: serviceProvider.GetRequiredService<IOptions<GitHubOptions>>()
             ))

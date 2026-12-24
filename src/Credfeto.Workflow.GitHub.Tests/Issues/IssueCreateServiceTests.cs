@@ -75,25 +75,34 @@ public sealed class IssueCreateServiceTests : IssueCreateServiceTestBase
             index switch
             {
                 0 => Responses.Json("[]"),
-                1 or 2 or 3 => Responses.StatusWithJson(statusCode: HttpStatusCode.Created, json: """{"name":"x"}"""),
-                4 => CreatedIssue(ISSUE_URL, "Medium", "On Hold", "new-label"),
+                1 => NoLabelsFile(),
+                2 or 3 or 4 => Responses.StatusWithJson(statusCode: HttpStatusCode.Created, json: """{"name":"x"}"""),
+                5 => CreatedIssue(ISSUE_URL, "Medium", "On Hold", "new-label"),
                 _ => Unexpected(index),
             }
         );
 
-        await this.CreateAsync(upstream: upstream, labels: ["on hold", "new-label"]);
+        IssueCreateResponse response = await this.CreateAsync(upstream: upstream, labels: ["on hold", "new-label"]);
 
-        Assert.Equal(expected: 5, actual: upstream.Requests.Count);
+        Assert.Equal(
+            expected: new IssueCreateResponse(
+                Url: new Uri(ISSUE_URL),
+                Note: "created the missing labels 'Medium', 'On Hold', 'new-label'"
+            ),
+            actual: response
+        );
+        Assert.Equal(expected: 6, actual: upstream.Requests.Count);
+        Assert.Equal(expected: LabelsFileUri, actual: upstream.Requests[1].RequestUri);
         AssertLabelRequest(
-            request: upstream.Requests[1],
+            request: upstream.Requests[2],
             json: """{"name":"Medium","color":"ffff00","description":"Medium Priority"}"""
         );
         AssertLabelRequest(
-            request: upstream.Requests[2],
+            request: upstream.Requests[3],
             json: """{"name":"On Hold","color":"ff0000","description":"Do not work on this"}"""
         );
-        AssertLabelRequest(request: upstream.Requests[3], json: """{"name":"new-label"}""");
-        AssertIssueRequest(request: upstream.Requests[4], labels: """["Medium","On Hold","new-label"]""");
+        AssertLabelRequest(request: upstream.Requests[4], json: """{"name":"new-label"}""");
+        AssertIssueRequest(request: upstream.Requests[5], labels: """["Medium","On Hold","new-label"]""");
     }
 
     [Fact]
@@ -103,16 +112,17 @@ public sealed class IssueCreateServiceTests : IssueCreateServiceTestBase
             index switch
             {
                 0 => Responses.Json("""[{"name":"Medium"}]"""),
-                1 => Responses.StatusWithJson(statusCode: HttpStatusCode.UnprocessableEntity, json: ALREADY_EXISTS),
-                2 => CreatedIssue(ISSUE_URL, "Medium", "new-label"),
+                1 => NoLabelsFile(),
+                2 => Responses.StatusWithJson(statusCode: HttpStatusCode.UnprocessableEntity, json: ALREADY_EXISTS),
+                3 => CreatedIssue(ISSUE_URL, "Medium", "new-label"),
                 _ => Unexpected(index),
             }
         );
 
         IssueCreateResponse response = await this.CreateAsync(upstream: upstream, labels: ["new-label"]);
 
-        Assert.Equal(expected: new Uri(ISSUE_URL), actual: response.Url);
-        AssertIssueRequest(request: upstream.Requests[2], labels: """["Medium","new-label"]""");
+        Assert.Equal(expected: new IssueCreateResponse(Url: new Uri(ISSUE_URL), Note: null), actual: response);
+        AssertIssueRequest(request: upstream.Requests[3], labels: """["Medium","new-label"]""");
         await this.ReceivedBoardWriteAsync(owner: OWNER, repo: NAME, number: ISSUE);
     }
 
@@ -135,7 +145,8 @@ public sealed class IssueCreateServiceTests : IssueCreateServiceTestBase
             index switch
             {
                 0 => Responses.Json("""[{"name":"Medium"}]"""),
-                1 => Responses.StatusWithJson(statusCode: status, json: json),
+                1 => NoLabelsFile(),
+                2 => Responses.StatusWithJson(statusCode: status, json: json),
                 _ => Unexpected(index),
             }
         );
@@ -145,7 +156,7 @@ public sealed class IssueCreateServiceTests : IssueCreateServiceTestBase
         );
 
         Assert.Equal(expected: "could not create the label 'new-label' in " + REPOSITORY, actual: exception.Message);
-        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
+        Assert.Equal(expected: 3, actual: upstream.Requests.Count);
         await this.DidNotWriteTheBoardAsync();
     }
 

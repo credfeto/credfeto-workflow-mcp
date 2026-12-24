@@ -10,6 +10,7 @@ using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Interfaces;
 using Credfeto.Workflow.GitHub.Interfaces.Models;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
+using Credfeto.Workflow.GitHub.Labels;
 using Credfeto.Workflow.GitHub.PullRequests;
 using Credfeto.Workflow.GitHub.Tests.Helpers;
 using Credfeto.Workflow.GitHub.Tests.Http;
@@ -49,6 +50,7 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
     private static readonly Uri LabelsUri = new(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/labels");
 
     private readonly IAssigneeFallbackWriter _assigneeFallbackWriter;
+    private readonly IBoardLabelCreator _boardLabelCreator;
     private readonly ILeakChecker _leakChecker;
     private readonly IRepositoryVisibilityLookup _visibilityLookup;
 
@@ -57,6 +59,8 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
         // A substitute allows nobody the assignee override unless a test configures it
         this._assigneeFallbackWriter = GetSubstitute<IAssigneeFallbackWriter>();
         this._visibilityLookup = GetSubstitute<IRepositoryVisibilityLookup>();
+        // A substitute reports no board token unless a test configures one
+        this._boardLabelCreator = GetSubstitute<IBoardLabelCreator>();
         this._leakChecker = GetSubstitute<ILeakChecker>();
         this._leakChecker.CheckRepositoryReferencesAsync(
                 repository: Arg.Any<string>(),
@@ -105,6 +109,11 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
         return PullRequest(labels: labels);
     }
 
+    private static HttpResponseMessage NoLabelsFile()
+    {
+        return Responses.StatusWithJson(statusCode: HttpStatusCode.NotFound, json: """{"message":"Not Found"}""");
+    }
+
     private static HttpResponseMessage LabelCreated()
     {
         return Responses.StatusWithJson(statusCode: HttpStatusCode.Created, json: """{"name":"Low"}""");
@@ -127,7 +136,8 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
             restClient: rest,
             leakChecker: this._leakChecker,
             assigneeFallbackWriter: this._assigneeFallbackWriter,
-            visibilityLookup: this._visibilityLookup
+            visibilityLookup: this._visibilityLookup,
+            labelEnsurer: new RepositoryLabelEnsurer(restClient: rest, boardLabelCreator: this._boardLabelCreator)
         );
     }
 
@@ -830,21 +840,33 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
         using RecordingHttpMessageHandler upstream = Flow(
             static () => Labelled("""{"name":"bug"}"""),
             static () => Responses.Json("""[{"name":"bug"},{"name":"Medium"}]"""),
+            NoLabelsFile,
             LabelCreated,
             Edited
         );
 
         PrEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
 
-        AssertEdited(result);
+        Assert.Equal(expected: PrEditOutcome.Edited, actual: result.Outcome);
+        Assert.Equal(
+            expected: "credfeto/credfeto-workflow-mcp#87 was edited; created the missing labels 'Low'",
+            actual: result.Message
+        );
+        Assert.Equal(expected: new Uri(PULL_REQUEST_URL), actual: result.Url);
+        Assert.Null(result.Rule);
+        Assert.Null(result.LineNumber);
         Assert.Null(result.OldPriority);
         Assert.Equal(expected: "Low", actual: result.NewPriority);
         Assert.Equal(expected: HttpMethod.Get, actual: upstream.Requests[1].Method);
         Assert.Equal(expected: new Uri(LabelsUri + "?per_page=100"), actual: upstream.Requests[1].RequestUri);
-        Assert.Equal(expected: HttpMethod.Post, actual: upstream.Requests[2].Method);
-        Assert.Equal(expected: LabelsUri, actual: upstream.Requests[2].RequestUri);
-        Assert.Equal(expected: LOW_LABEL, actual: upstream.Requests[2].Body);
-        AssertWrite(upstream: upstream, index: 3, body: """{"labels":["bug","Low"]}""");
+        Assert.Equal(
+            expected: new Uri(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/contents/.github/labels.yml"),
+            actual: upstream.Requests[2].RequestUri
+        );
+        Assert.Equal(expected: HttpMethod.Post, actual: upstream.Requests[3].Method);
+        Assert.Equal(expected: LabelsUri, actual: upstream.Requests[3].RequestUri);
+        Assert.Equal(expected: LOW_LABEL, actual: upstream.Requests[3].Body);
+        AssertWrite(upstream: upstream, index: 4, body: """{"labels":["bug","Low"]}""");
     }
 
     [Fact]
@@ -868,6 +890,7 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
         using RecordingHttpMessageHandler upstream = Flow(
             static () => Labelled(""),
             static () => Responses.Json("[]"),
+            NoLabelsFile,
             static () => Responses.StatusWithJson(statusCode: HttpStatusCode.UnprocessableEntity, json: ALREADY_EXISTS),
             Edited
         );
@@ -875,7 +898,12 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
         PrEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
 
         AssertEdited(result);
-        AssertWrite(upstream: upstream, index: 3, body: """{"labels":["Low"]}""");
+        Assert.DoesNotContain(
+            expectedSubstring: "created the missing labels",
+            actualString: result.Message,
+            comparisonType: StringComparison.Ordinal
+        );
+        AssertWrite(upstream: upstream, index: 4, body: """{"labels":["Low"]}""");
     }
 
     [Theory]
@@ -890,6 +918,7 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
         using RecordingHttpMessageHandler upstream = Flow(
             static () => Labelled(""),
             static () => Responses.Json("[]"),
+            NoLabelsFile,
             () => Responses.StatusWithJson(statusCode: status, json: json)
         );
 
@@ -901,7 +930,7 @@ public sealed class PrEditServiceTests : GitHubClientTestBase
             message: "credfeto/credfeto-workflow-mcp#87 was not edited: could not create the label 'Low' in "
                 + REPOSITORY
         );
-        Assert.Equal(expected: 3, actual: upstream.Requests.Count);
+        Assert.Equal(expected: 4, actual: upstream.Requests.Count);
     }
 
     [Theory]

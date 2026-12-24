@@ -13,6 +13,7 @@ using Credfeto.Workflow.GitHub.Interfaces.Exceptions;
 using Credfeto.Workflow.GitHub.Interfaces.Models;
 using Credfeto.Workflow.GitHub.Interfaces.Validation;
 using Credfeto.Workflow.GitHub.Issues;
+using Credfeto.Workflow.GitHub.Labels;
 using Credfeto.Workflow.GitHub.Tests.Helpers;
 using Credfeto.Workflow.GitHub.Tests.Http;
 using Credfeto.Workflow.GitHub.Validation;
@@ -49,7 +50,12 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
 
     private static readonly Uri LabelsUri = new(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/labels");
 
+    private static readonly Uri LabelsFileUri = new(
+        GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/contents/.github/labels.yml"
+    );
+
     private readonly IAssigneeFallbackWriter _assigneeFallbackWriter;
+    private readonly IBoardLabelCreator _boardLabelCreator;
     private readonly ILabelFallbackWriter _labelFallbackWriter;
     private readonly ILeakChecker _leakChecker;
     private readonly IRepositoryVisibilityLookup _visibilityLookup;
@@ -61,6 +67,7 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         this._visibilityLookup = GetSubstitute<IRepositoryVisibilityLookup>();
         // A substitute reports no board token unless a test configures one
         this._labelFallbackWriter = GetSubstitute<ILabelFallbackWriter>();
+        this._boardLabelCreator = GetSubstitute<IBoardLabelCreator>();
         this._leakChecker = GetSubstitute<ILeakChecker>();
         this._leakChecker.CheckRepositoryReferencesAsync(
                 repository: Arg.Any<string>(),
@@ -109,6 +116,11 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         return Issue(labels: labels);
     }
 
+    private static HttpResponseMessage NoLabelsFile()
+    {
+        return Responses.StatusWithJson(statusCode: HttpStatusCode.NotFound, json: """{"message":"Not Found"}""");
+    }
+
     private static HttpResponseMessage LabelCreated()
     {
         return Responses.StatusWithJson(statusCode: HttpStatusCode.Created, json: """{"name":"Low"}""");
@@ -140,7 +152,8 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
             leakChecker: this._leakChecker,
             labelFallbackWriter: this._labelFallbackWriter,
             assigneeFallbackWriter: this._assigneeFallbackWriter,
-            visibilityLookup: this._visibilityLookup
+            visibilityLookup: this._visibilityLookup,
+            labelEnsurer: new RepositoryLabelEnsurer(restClient: rest, boardLabelCreator: this._boardLabelCreator)
         );
     }
 
@@ -1073,8 +1086,9 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         using RecordingHttpMessageHandler upstream = Flow(
             static () => Labelled("""{"name":"bug"}"""),
             static () => Responses.Json("""[{"name":"bug"},{"name":"Medium"}]"""),
+            NoLabelsFile,
             LabelCreated,
-            Edited
+            static () => EditedWith("""{"name":"bug"},{"name":"Low"}""")
         );
 
         IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
@@ -1082,12 +1096,45 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         AssertEdited(result);
         Assert.Null(result.OldPriority);
         Assert.Equal(expected: "Low", actual: result.NewPriority);
+        Assert.Equal(expected: "created the missing labels 'Low'", actual: result.Note);
         Assert.Equal(expected: HttpMethod.Get, actual: upstream.Requests[1].Method);
         Assert.Equal(expected: new Uri(LabelsUri + "?per_page=100"), actual: upstream.Requests[1].RequestUri);
-        Assert.Equal(expected: HttpMethod.Post, actual: upstream.Requests[2].Method);
-        Assert.Equal(expected: LabelsUri, actual: upstream.Requests[2].RequestUri);
-        Assert.Equal(expected: LOW_LABEL, actual: upstream.Requests[2].Body);
-        AssertWrite(upstream: upstream, index: 3, body: """{"labels":["bug","Low"]}""");
+        Assert.Equal(expected: LabelsFileUri, actual: upstream.Requests[2].RequestUri);
+        Assert.Equal(expected: HttpMethod.Post, actual: upstream.Requests[3].Method);
+        Assert.Equal(expected: LabelsUri, actual: upstream.Requests[3].RequestUri);
+        Assert.Equal(expected: LOW_LABEL, actual: upstream.Requests[3].Body);
+        AssertWrite(upstream: upstream, index: 4, body: """{"labels":["bug","Low"]}""");
+    }
+
+    [Fact]
+    public async Task PriorityMissingFromTheRepositoryAlsoCreatesTheOtherLabelsItsLabelsFileDefinesAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Flow(
+            static () => Labelled("""{"name":"bug"}"""),
+            static () => Responses.Json("""[{"name":"bug"}]"""),
+            static () =>
+                Responses.WithContentType(
+                    body: "- name: Low\n  color: \"#123456\"\n  description: Defined low\n- name: bug\n  color: ffffff\n- name: docs\n  color: abcdef\n",
+                    contentType: "application/vnd.github.raw"
+                ),
+            LabelCreated,
+            static () => Responses.StatusWithJson(statusCode: HttpStatusCode.Created, json: """{"name":"docs"}"""),
+            static () => EditedWith("""{"name":"bug"},{"name":"Low"}""")
+        );
+
+        IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
+
+        AssertEdited(result);
+        Assert.Equal(expected: "created the missing labels 'Low', 'docs'", actual: result.Note);
+        Assert.Equal(
+            expected: """{"name":"Low","color":"123456","description":"Defined low"}""",
+            actual: upstream.Requests[3].Body
+        );
+        Assert.Equal(
+            expected: """{"name":"docs","color":"abcdef","description":""}""",
+            actual: upstream.Requests[4].Body
+        );
+        AssertWrite(upstream: upstream, index: 5, body: """{"labels":["bug","Low"]}""");
     }
 
     [Fact]
@@ -1111,14 +1158,16 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         using RecordingHttpMessageHandler upstream = Flow(
             static () => Labelled(""),
             static () => Responses.Json("[]"),
+            NoLabelsFile,
             static () => Responses.StatusWithJson(statusCode: HttpStatusCode.UnprocessableEntity, json: ALREADY_EXISTS),
-            Edited
+            static () => EditedWith("""{"name":"Low"}""")
         );
 
         IssueEditResult result = await this.EditAsync(upstream: upstream, priority: "Low");
 
         AssertEdited(result);
-        AssertWrite(upstream: upstream, index: 3, body: """{"labels":["Low"]}""");
+        Assert.Null(result.Note);
+        AssertWrite(upstream: upstream, index: 4, body: """{"labels":["Low"]}""");
     }
 
     [Theory]
@@ -1133,6 +1182,7 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
         using RecordingHttpMessageHandler upstream = Flow(
             static () => Labelled(""),
             static () => Responses.Json("[]"),
+            NoLabelsFile,
             () => Responses.StatusWithJson(statusCode: status, json: json)
         );
 
@@ -1144,7 +1194,7 @@ public sealed class IssueEditServiceTests : GitHubClientTestBase
             message: "credfeto/credfeto-workflow-mcp#47 was not edited: could not create the label 'Low' in "
                 + REPOSITORY
         );
-        Assert.Equal(expected: 3, actual: upstream.Requests.Count);
+        Assert.Equal(expected: 4, actual: upstream.Requests.Count);
     }
 
     [Theory]
