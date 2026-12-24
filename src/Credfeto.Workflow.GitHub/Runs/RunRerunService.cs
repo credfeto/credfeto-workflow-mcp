@@ -411,7 +411,7 @@ public sealed class RunRerunService : IRunRerunService
     {
         try
         {
-            await this._restClient.PostAsync(
+            _ = await this._restClient.PostAsync(
                 relativeUri: $"repos/{repository}/actions/runs/{run}/{action}",
                 body: new RunRerunRequest(EnableDebugLogging: false),
                 requestTypeInfo: GitHubJsonContext.Default.RunRerunRequest,

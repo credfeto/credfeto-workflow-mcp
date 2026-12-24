@@ -481,7 +481,7 @@ public sealed partial class IssueService : IIssueService
 
             if (comment is not null)
             {
-                await this._restClient.PostAsync(
+                _ = await this._restClient.PostAsync(
                     relativeUri: $"{issueUri}/comments",
                     body: new IssueCommentCreateRequest(Body: comment),
                     requestTypeInfo: GitHubJsonContext.Default.IssueCommentCreateRequest,
@@ -680,7 +680,7 @@ public sealed partial class IssueService : IIssueService
         {
             try
             {
-                await this._restClient.PostAsync(
+                _ = await this._restClient.PostAsync(
                     relativeUri: $"{issueUri}/comments",
                     body: new IssueCommentCreateRequest(Body: comment),
                     requestTypeInfo: GitHubJsonContext.Default.IssueCommentCreateRequest,

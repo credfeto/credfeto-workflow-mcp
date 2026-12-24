@@ -109,29 +109,21 @@ public static class LabelsYamlParser
         string valueText = text[(separator + 1)..];
 
         // YAML only separates a key from its value with a colon followed by white space
-        if (valueText.Length != 0 && valueText[0] != ' ')
-        {
-            return false;
-        }
-
-        return TryParseValue(text: valueText.Trim(), value: out string value) && entry.TryAdd(key: key, value: value);
+        return valueText is [] or [' ', ..]
+            && TryParseValue(text: valueText.Trim(), value: out string value)
+            && entry.TryAdd(key: key, value: value);
     }
 
     private static bool TryParseValue(string text, out string value)
     {
         value = string.Empty;
 
-        if (text.Length == 0)
+        return text switch
         {
-            return true;
-        }
-
-        return text[0] switch
-        {
-            // A value that is only a comment is empty
-            '#' => true,
-            '"' => TryParseDoubleQuoted(text: text, value: out value),
-            '\'' => TryParseSingleQuoted(text: text, value: out value),
+            // An empty value, or one that is only a comment, is empty
+            [] or ['#', ..] => true,
+            ['"', ..] => TryParseDoubleQuoted(text: text, value: out value),
+            ['\'', ..] => TryParseSingleQuoted(text: text, value: out value),
             _ => TryParsePlain(text: text, value: out value),
         };
     }
@@ -173,7 +165,7 @@ public static class LabelsYamlParser
 
             if (character != '\'')
             {
-                quoted.Append(character);
+                _ = quoted.Append(character);
                 ++index;
 
                 continue;
@@ -182,7 +174,7 @@ public static class LabelsYamlParser
             // A doubled quote is the only escape a single-quoted value has
             if (index + 1 < text.Length && text[index + 1] == '\'')
             {
-                quoted.Append('\'');
+                _ = quoted.Append('\'');
                 index += 2;
 
                 continue;
@@ -241,16 +233,13 @@ public static class LabelsYamlParser
             return null;
         }
 
-        if (!entry.TryGetValue(key: COLOR_KEY, value: out string? color) || ValidColour(color) is not { } colour)
-        {
-            return null;
-        }
-
-        return new(
-            Name: name.Trim(),
-            Colour: colour,
-            Description: entry.GetValueOrDefault(key: DESCRIPTION_KEY, defaultValue: string.Empty)
-        );
+        return entry.TryGetValue(key: COLOR_KEY, value: out string? color) && ValidColour(color) is { } colour
+            ? new(
+                Name: name.Trim(),
+                Colour: colour,
+                Description: entry.GetValueOrDefault(key: DESCRIPTION_KEY, defaultValue: string.Empty)
+            )
+            : null;
     }
 
     // GitHub takes the colour as six hexadecimal digits without the leading '#'

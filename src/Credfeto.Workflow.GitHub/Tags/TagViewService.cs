@@ -139,7 +139,7 @@ public sealed class TagViewService : ITagViewService
     {
         try
         {
-            await this._restClient.GetAsync(
+            _ = await this._restClient.GetAsync(
                 relativeUri: $"repos/{repository}",
                 responseTypeInfo: GitHubJsonContext.Default.RepositoryResponse,
                 cancellationToken: cancellationToken

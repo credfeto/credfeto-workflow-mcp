@@ -250,7 +250,7 @@ public sealed class LabelService : ILabelService
     {
         try
         {
-            await this._restClient.PostAsync(
+            _ = await this._restClient.PostAsync(
                 relativeUri: $"repos/{requested.Repository}/labels",
                 body: new LabelCreateRequest(
                     Name: requested.Name,
@@ -303,7 +303,7 @@ public sealed class LabelService : ILabelService
             return requested with { Outcome = LabelCreateOutcome.Unchanged };
         }
 
-        await this._restClient.PatchAsync(
+        _ = await this._restClient.PatchAsync(
             relativeUri: labelUri,
             body: new LabelUpdateRequest(
                 NewName: requested.Name,
