@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list","repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list","repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2007,6 +2007,49 @@ Accept: application/json, text/event-stream
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
       "state": "closed"
+    }
+  }
+}
+
+### Call the repo_dependabot_alert_dismiss tool; expects the repository and one outcome per alert in the order given (Dismissed, AlreadyDismissed, AlreadyFixed, NotFound, NoPermission or PackageMismatch, with a message for all but Dismissed); not idempotent, so a repeat reports AlreadyDismissed
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 210,
+  "method": "tools/call",
+  "params": {
+    "name": "repo_dependabot_alert_dismiss",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "alerts": [7, 9],
+      "reason": "tolerable_risk",
+      "comment": "Only reachable from test code",
+      "package": "Newtonsoft.Json"
+    }
+  }
+}
+
+### Call the repo_dependabot_alert_dismiss tool with a repeated alert; expects a tool error naming the "alerts" parameter and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 211,
+  "method": "tools/call",
+  "params": {
+    "name": "repo_dependabot_alert_dismiss",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "alerts": [7, 7],
+      "reason": "tolerable_risk",
+      "comment": "Only reachable from test code"
     }
   }
 }
