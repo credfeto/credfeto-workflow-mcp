@@ -125,35 +125,29 @@ internal static class GitHubHttpFailure
 
     private static string[] ErrorCodes(JsonElement? errors)
     {
-        if (errors is not { ValueKind: JsonValueKind.Array } items)
-        {
-            return [];
-        }
-
-        return
-        [
-            .. items
-                .EnumerateArray()
-                .Where(static item => item.ValueKind == JsonValueKind.Object)
-                .Select(static item =>
-                    item.TryGetProperty(propertyName: CODE_PROPERTY, value: out JsonElement code)
-                    && code.ValueKind == JsonValueKind.String
-                        ? code.GetString()
-                        : null
-                )
-                .OfType<string>(),
-        ];
+        return errors is { ValueKind: JsonValueKind.Array } items
+            ?
+            [
+                .. items
+                    .EnumerateArray()
+                    .Where(static item => item.ValueKind == JsonValueKind.Object)
+                    .Select(static item =>
+                        item.TryGetProperty(propertyName: CODE_PROPERTY, value: out JsonElement code)
+                        && code.ValueKind == JsonValueKind.String
+                            ? code.GetString()
+                            : null
+                    )
+                    .OfType<string>(),
+            ]
+            : [];
     }
 
     // An error is an object with a message on most endpoints but a plain string on some
     private static string[] ErrorMessages(JsonElement? errors)
     {
-        if (errors is not { ValueKind: JsonValueKind.Array } items)
-        {
-            return [];
-        }
-
-        return [.. items.EnumerateArray().Select(ErrorMessage).OfType<string>()];
+        return errors is { ValueKind: JsonValueKind.Array } items
+            ? [.. items.EnumerateArray().Select(ErrorMessage).OfType<string>()]
+            : [];
     }
 
     private static string? ErrorMessage(JsonElement item)
