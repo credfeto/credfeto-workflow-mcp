@@ -96,15 +96,15 @@ public sealed class DependabotAlertDismissService : IDependabotAlertDismissServi
         // processed and the alerts after it untouched
         foreach (int number in validAlerts)
         {
-            entries.Add(
-                await this.DismissAlertAsync(
-                    validRepository: validRepository,
-                    number: number,
-                    request: request,
-                    validPackage: validPackage,
-                    cancellationToken: cancellationToken
-                )
+            DependabotAlertDismissEntry entry = await this.DismissAlertAsync(
+                validRepository: validRepository,
+                number: number,
+                request: request,
+                validPackage: validPackage,
+                cancellationToken: cancellationToken
             );
+
+            entries.Add(entry);
         }
 
         return new(Repository: validRepository, Alerts: entries);
