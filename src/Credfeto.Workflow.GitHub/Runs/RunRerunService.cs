@@ -62,7 +62,7 @@ public sealed class RunRerunService : IRunRerunService
     {
         try
         {
-            return await this.DecideAsync(repository: repository, run: run, cancellationToken: cancellationToken);
+            return await this.DecideAsync(repository: repository, id: run, cancellationToken: cancellationToken);
         }
         catch (RunNotFoundException exception)
         {
@@ -95,18 +95,17 @@ public sealed class RunRerunService : IRunRerunService
     }
 
     // Every rule is checked before the status, so a run that is refused is never reported as pending
-    private async ValueTask<RunRerunResult> DecideAsync(
-        string repository,
-        long run,
-        CancellationToken cancellationToken
-    )
+    private async ValueTask<RunRerunResult> DecideAsync(string repository, long id, CancellationToken cancellationToken)
     {
-        WorkflowRunResponse response = await RunReader.ReadRunAsync(
+        WorkflowRunResponse response = await RunReader.ReadRunOrJobRunAsync(
             restClient: this._restClient,
             repository: repository,
-            run: run,
+            id: id,
             cancellationToken: cancellationToken
         );
+
+        // The id asked for may be a job's, so the rules and the result are about the run that owns it
+        long run = response.Id!.Value;
 
         string defaultBranch = await this.ReadDefaultBranchAsync(
             repository: repository,

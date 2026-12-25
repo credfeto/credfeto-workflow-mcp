@@ -521,7 +521,8 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
     {
         using RecordingHttpMessageHandler upstream = Respond(
             static () => Responses.Status(HttpStatusCode.NotFound),
-            static () => Responses.Json(Repository())
+            static () => Responses.Json(Repository()),
+            static () => Responses.Status(HttpStatusCode.NotFound)
         );
 
         RunRerunResult result = await this.RerunAsync(upstream);
@@ -536,6 +537,94 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
             ),
             actual: result
         );
+        Assert.Equal(
+            expected: [new Uri(API + "/actions/runs/5"), new Uri(API), new Uri(API + "/actions/jobs/5")],
+            actual: [.. upstream.Requests.Select(static request => request.RequestUri)]
+        );
+    }
+
+    [Fact]
+    public async Task AJobIdHasTheRunThatOwnsTheJobRerunAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Respond(
+            static () => Responses.Status(HttpStatusCode.NotFound),
+            static () => Responses.Json(Repository()),
+            static () => Responses.Json(RunJson.Job(id: 20, runId: 5)),
+            static () => Responses.Json(Run()),
+            static () => Responses.Json(Repository()),
+            static () => Responses.Json(PullRequests(PullRequest(80))),
+            static () => Rerunning()
+        );
+
+        RunRerunResult result = await this.RerunAsync(upstream: upstream, run: "20");
+
+        Assert.Equal(
+            expected: new RunRerunResult(
+                Outcome: RunRerunOutcome.Success,
+                Message: "Rerunning failed jobs of run 5 (attempt 3)",
+                Run: 5,
+                Attempt: 3,
+                Rule: null
+            ),
+            actual: result
+        );
+        Assert.Equal(
+            expected:
+            [
+                new Uri(API + "/actions/runs/20"),
+                new Uri(API),
+                new Uri(API + "/actions/jobs/20"),
+                new Uri(API + "/actions/runs/5"),
+                new Uri(API),
+                new Uri(PULLS),
+                new Uri(API + "/actions/runs/5/rerun-failed-jobs"),
+            ],
+            actual: [.. upstream.Requests.Select(static request => request.RequestUri)]
+        );
+        AssertRerunPosted(upstream);
+    }
+
+    [Fact]
+    public async Task AJobIdOfARunThatHasNotCompletedReportsTheRunAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Respond(
+            static () => Responses.Status(HttpStatusCode.NotFound),
+            static () => Responses.Json(Repository()),
+            static () => Responses.Json(RunJson.Job(id: 20, runId: 5)),
+            static () => Responses.Json(Run(status: "in_progress")),
+            static () => Responses.Json(Repository()),
+            static () => Responses.Json(PullRequests(PullRequest(80)))
+        );
+
+        RunRerunResult result = await this.RerunAsync(upstream: upstream, run: "20");
+
+        Assert.Equal(
+            expected: new RunRerunResult(
+                Outcome: RunRerunOutcome.Pending,
+                Message: "the run 5 has not completed, and can be rerun once it has",
+                Run: 5,
+                Attempt: null,
+                Rule: null
+            ),
+            actual: result
+        );
+    }
+
+    [Fact]
+    public async Task AnInvalidJobOfAnIdThatIsNotARunIsAFailureAsync()
+    {
+        using RecordingHttpMessageHandler upstream = Respond(
+            static () => Responses.Status(HttpStatusCode.NotFound),
+            static () => Responses.Json(Repository()),
+            static () => Responses.Json("{\"id\":5}")
+        );
+
+        RunRerunFailedException exception = await Assert.ThrowsAsync<RunRerunFailedException>(() =>
+            this.RerunAsync(upstream)
+        );
+
+        Assert.Equal(expected: FAILED, actual: exception.Message);
+        Assert.IsType<GitHubInvalidResponseException>(exception.InnerException);
     }
 
     [Fact]

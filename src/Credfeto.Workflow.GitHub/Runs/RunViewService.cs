@@ -32,10 +32,10 @@ public sealed class RunViewService : IRunViewService
     {
         try
         {
-            WorkflowRunResponse response = await RunReader.ReadRunAsync(
+            WorkflowRunResponse response = await RunReader.ReadRunOrJobRunAsync(
                 restClient: this._restClient,
                 repository: repository,
-                run: run,
+                id: run,
                 cancellationToken: cancellationToken
             );
 
@@ -48,7 +48,7 @@ public sealed class RunViewService : IRunViewService
 
             return new(
                 Repository: repository,
-                Id: run,
+                Id: response.Id!.Value,
                 Status: RunText.Field(response.Status),
                 Conclusion: RunText.Field(response.Conclusion),
                 HeadSha: RunText.Field(response.HeadSha),

@@ -80,33 +80,20 @@ public sealed class RunLogService : IRunLogService
     {
         try
         {
-            WorkflowRunResponse run = await RunReader.ReadRunAsync(
+            WorkflowRunResponse run = await RunReader.ReadRunOrJobRunAsync(
                 restClient: this._restClient,
                 repository: request.Repository,
-                run: request.Run,
+                id: request.Run,
                 cancellationToken: cancellationToken
             );
 
-            // Logs exist only once a run has completed, so a run still going is pending before any log is read
-            if (request.Job is null && !IsCompleted(run.Status))
-            {
-                return Outcome(
-                    outcome: RunLogOutcome.Pending,
-                    message: $"the run {request.Run} of {request.Repository} has not completed"
-                );
-            }
-
-            IReadOnlyList<WorkflowJobResponse> jobs = await RunReader.ReadJobsAsync(
-                restClient: this._restClient,
-                repository: request.Repository,
+            // The id asked for may be a job's, so the rest of the read works on the run that owns it
+            return await this.ReadRunAsync(
+                request: request with
+                {
+                    Run = run.Id!.Value,
+                },
                 run: run,
-                cancellationToken: cancellationToken
-            );
-
-            return await this.ReadJobsAsync(
-                request: request,
-                run: run,
-                jobs: jobs,
                 cancellationToken: cancellationToken
             );
         }
@@ -128,6 +115,31 @@ public sealed class RunLogService : IRunLogService
                 innerException: exception
             );
         }
+    }
+
+    private async ValueTask<RunLogResponse> ReadRunAsync(
+        RunLogRequest request,
+        WorkflowRunResponse run,
+        CancellationToken cancellationToken
+    )
+    {
+        // Logs exist only once a run has completed, so a run still going is pending before any log is read
+        if (request.Job is null && !IsCompleted(run.Status))
+        {
+            return Outcome(
+                outcome: RunLogOutcome.Pending,
+                message: $"the run {request.Run} of {request.Repository} has not completed"
+            );
+        }
+
+        IReadOnlyList<WorkflowJobResponse> jobs = await RunReader.ReadJobsAsync(
+            restClient: this._restClient,
+            repository: request.Repository,
+            run: run,
+            cancellationToken: cancellationToken
+        );
+
+        return await this.ReadJobsAsync(request: request, run: run, jobs: jobs, cancellationToken: cancellationToken);
     }
 
     private async ValueTask<RunLogResponse> ReadJobsAsync(
