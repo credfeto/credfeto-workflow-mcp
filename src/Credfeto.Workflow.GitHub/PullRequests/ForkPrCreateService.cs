@@ -20,25 +20,29 @@ public sealed class ForkPrCreateService : IForkPrCreateService
 
     public ForkPrCreateService(
         IGitHubRestClient restClient,
+        IGitHubGraphQlClient graphQlClient,
         ILeakChecker leakChecker,
         IWorkflowBoardResolver boardResolver,
         IWorkflowStatusResolver statusResolver,
         IWorkflowBoardReader boardReader,
         IBoardWriter boardWriter,
         IBoardFallbackWriter boardFallbackWriter,
-        IPullRequestListService pullRequestList
+        IPullRequestListService pullRequestList,
+        TimeProvider timeProvider
     )
     {
         this._restClient = restClient;
         this._opener = new(
             restClient: restClient,
+            graphQlClient: graphQlClient,
             leakChecker: leakChecker,
             boardResolver: boardResolver,
             statusResolver: statusResolver,
             boardReader: boardReader,
             boardWriter: boardWriter,
             boardFallbackWriter: boardFallbackWriter,
-            pullRequestList: pullRequestList
+            pullRequestList: pullRequestList,
+            timeProvider: timeProvider
         );
     }
 

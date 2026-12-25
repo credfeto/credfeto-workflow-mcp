@@ -182,13 +182,13 @@ public sealed class PrCreateClosingIssueTests : PrCreateServiceTestBase
         this.OpenPullRequests(Entry());
         this.ClosingPullRequests(Closing(Entry(), new ClosingIssueReference(Repository: REPOSITORY, Number: 218)));
         this.BoardStatus(state: BoardItemState.STATE, name: WorkflowStates.AI_REVIEW);
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
+        using RecordingHttpMessageHandler upstream = new(AdoptDraftFlow);
 
         PrCreateResponse response = await this.CreateAsync(upstream: upstream, body: CLOSING_BODY);
 
         Assert.Equal(expected: new Uri(PR_URL), actual: response.Url);
         Assert.False(condition: response.Created, userMessage: "The existing pull request should be returned");
-        Assert.Empty(upstream.Requests);
+        Assert.Equal(expected: PullRequestUri, actual: Assert.Single(upstream.Requests).RequestUri);
         await this.DidNotListClosingIssuesAsync();
     }
 

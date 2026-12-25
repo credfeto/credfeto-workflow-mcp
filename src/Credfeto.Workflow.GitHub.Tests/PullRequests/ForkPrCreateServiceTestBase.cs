@@ -40,6 +40,17 @@ public abstract class ForkPrCreateServiceTestBase : PrCreateServiceTestBase
         };
     }
 
+    // An open draft pull request from the fork is found, so the flow is the fork check then its update
+    protected static HttpResponseMessage ForkAdoptFlow(int index)
+    {
+        return index switch
+        {
+            0 => ForkFound(),
+            1 => UpdatedPullRequest(draft: true),
+            _ => Unexpected(index),
+        };
+    }
+
     private protected Task<PrCreateResponse> ForkCreateAsync(
         RecordingHttpMessageHandler upstream,
         string repository = REPOSITORY,
@@ -50,21 +61,17 @@ public abstract class ForkPrCreateServiceTestBase : PrCreateServiceTestBase
         string body = BODY
     )
     {
-        GitHubRestClient rest = new(
-            httpClientFactory: MockHttpClientFactoryCreateClient(upstream),
-            options: GitHubOptionsWith(),
-            logger: this.GetTypedLogger<GitHubRestClient>()
-        );
-
         ForkPrCreateService service = new(
-            restClient: rest,
+            restClient: this.RestClient(upstream),
+            graphQlClient: this.GraphQlClient(upstream),
             leakChecker: this.LeakChecker,
             boardResolver: this.BoardResolver,
             statusResolver: this.StatusResolver,
             boardReader: this.BoardReader,
             boardWriter: this.BoardWriter,
             boardFallbackWriter: this.BoardFallbackWriter,
-            pullRequestList: this.PullRequestList
+            pullRequestList: this.PullRequestList,
+            timeProvider: this.Clock
         );
 
         return service

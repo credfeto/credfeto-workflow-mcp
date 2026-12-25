@@ -198,13 +198,15 @@ public sealed class ForkPrCreateServiceTests : ForkPrCreateServiceTestBase
     {
         this.OpenPullRequests(Entry() with { Flags = ["fork"], HeadRepository = headRepository });
         this.BoardStatus(state: BoardItemState.NOT_ON_BOARD, name: null);
-        using RecordingHttpMessageHandler upstream = new(index => index == 0 ? ForkFound() : Unexpected(index));
+        using RecordingHttpMessageHandler upstream = new(ForkAdoptFlow);
 
         PrCreateResponse response = await this.ForkCreateAsync(upstream);
 
         Assert.Equal(expected: new Uri(PR_URL), actual: response.Url);
         Assert.False(condition: response.Created, userMessage: "The existing pull request should be returned");
-        Assert.Single(upstream.Requests);
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
+        Assert.Equal(expected: HttpMethod.Patch, actual: upstream.Requests[1].Method);
+        Assert.Equal(expected: PullRequestUri, actual: upstream.Requests[1].RequestUri);
         await this.ReceivedBoardWriteAsync();
         await this
             .PullRequestList.Received(1)
@@ -290,7 +292,12 @@ public sealed class ForkPrCreateServiceTests : ForkPrCreateServiceTestBase
             );
         this.BoardStatus(state: BoardItemState.STATE, name: "Development");
         using RecordingHttpMessageHandler upstream = new(index =>
-            index == 2 ? Responses.Status(HttpStatusCode.UnprocessableEntity) : ForkCreateFlow(index)
+            index switch
+            {
+                2 => Responses.Status(HttpStatusCode.UnprocessableEntity),
+                3 => UpdatedPullRequest(draft: true),
+                _ => ForkCreateFlow(index),
+            }
         );
 
         PrCreateResponse response = await this.ForkCreateAsync(upstream);

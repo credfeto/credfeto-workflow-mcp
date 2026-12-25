@@ -7,5 +7,7 @@ namespace Credfeto.Workflow.GitHub.PullRequests;
 [DebuggerDisplay("#{Number}: {Title}")]
 internal sealed record PullRequestUpdateResponse(
     [property: JsonPropertyName("number")] int? Number,
-    [property: JsonPropertyName("title")] string? Title
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("node_id")] string? NodeId,
+    [property: JsonPropertyName("draft")] bool? Draft
 );

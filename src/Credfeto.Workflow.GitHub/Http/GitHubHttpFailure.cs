@@ -18,7 +18,11 @@ internal static class GitHubHttpFailure
 
     private const string UPSTREAM_ERROR_CODES_KEY = "Credfeto.Workflow.GitHub.UpstreamErrorCodes";
 
+    private const string UPSTREAM_ERROR_MESSAGES_KEY = "Credfeto.Workflow.GitHub.UpstreamErrorMessages";
+
     private const string CODE_PROPERTY = "code";
+
+    private const string MESSAGE_PROPERTY = "message";
 
     // GitHub answers the rulesets endpoint with this 403 on a private repository whose plan has no rulesets, which
     // means no ruleset can require a check rather than that the caller lacks access
@@ -28,9 +32,9 @@ internal static class GitHubHttpFailure
     // error message GitHub would send and is ignored rather than buffered
     private const int MAX_UPSTREAM_MESSAGE_BYTES = 16 * 1024;
 
-    // The upstream message and error codes are kept only in the exception's Data, never in its Message: they are
-    // upstream content that callers may surface, so they are there for readers that must tell failures with the same
-    // status apart
+    // The upstream message, error codes and error messages are kept only in the exception's Data, never in its
+    // Message: they are upstream content, so they are there for readers that must tell failures with the same status
+    // apart, or that clean them before showing them to a caller
     public static HttpRequestException FromResponse(
         HttpResponseMessage response,
         GitHubErrorResponse? upstreamError = null
@@ -54,6 +58,13 @@ internal static class GitHubHttpFailure
             exception.Data[UPSTREAM_ERROR_CODES_KEY] = codes;
         }
 
+        string[] messages = ErrorMessages(upstreamError?.Errors);
+
+        if (messages.Length != 0)
+        {
+            exception.Data[UPSTREAM_ERROR_MESSAGES_KEY] = messages;
+        }
+
         return exception;
     }
 
@@ -66,6 +77,12 @@ internal static class GitHubHttpFailure
     public static string? UpstreamMessage(HttpRequestException exception)
     {
         return exception.Data[UPSTREAM_MESSAGE_KEY] as string;
+    }
+
+    // A validation failure gives its reason in the message of each of its errors rather than in its own message
+    public static IReadOnlyList<string> UpstreamErrorMessages(HttpRequestException exception)
+    {
+        return exception.Data[UPSTREAM_ERROR_MESSAGES_KEY] as IReadOnlyList<string> ?? [];
     }
 
     // A validation failure names what went wrong in the code of each of its errors, such as already_exists
@@ -126,6 +143,29 @@ internal static class GitHubHttpFailure
                 )
                 .OfType<string>(),
         ];
+    }
+
+    // An error is an object with a message on most endpoints but a plain string on some
+    private static string[] ErrorMessages(JsonElement? errors)
+    {
+        if (errors is not { ValueKind: JsonValueKind.Array } items)
+        {
+            return [];
+        }
+
+        return [.. items.EnumerateArray().Select(ErrorMessage).OfType<string>()];
+    }
+
+    private static string? ErrorMessage(JsonElement item)
+    {
+        return item.ValueKind switch
+        {
+            JsonValueKind.String => item.GetString(),
+            JsonValueKind.Object
+                when item.TryGetProperty(propertyName: MESSAGE_PROPERTY, value: out JsonElement message)
+                    && message.ValueKind == JsonValueKind.String => message.GetString(),
+            _ => null,
+        };
     }
 
     // Content-Length is not trusted, so one byte past the limit is read to detect an oversize body. A body that is
