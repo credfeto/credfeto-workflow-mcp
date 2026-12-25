@@ -52,6 +52,73 @@ internal static class RunReader
             : throw new GitHubInvalidResponseException("GitHub returned an invalid workflow run");
     }
 
+    // pr_checks reports a check run's id, which is the id of an Actions job rather than of its workflow run, so an id
+    // that is not a run is read as a job and the run that owns the job is read instead. A run id is tried first, so a
+    // real run id costs no extra request
+    public static async ValueTask<WorkflowRunResponse> ReadRunOrJobRunAsync(
+        IGitHubRestClient restClient,
+        string repository,
+        long id,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await ReadRunAsync(
+                restClient: restClient,
+                repository: repository,
+                run: id,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (RunNotFoundException exception)
+        {
+            long run = await ReadJobRunIdAsync(
+                restClient: restClient,
+                repository: repository,
+                job: id,
+                runNotFound: exception,
+                cancellationToken: cancellationToken
+            );
+
+            return await ReadRunAsync(
+                restClient: restClient,
+                repository: repository,
+                run: run,
+                cancellationToken: cancellationToken
+            );
+        }
+    }
+
+    private static async ValueTask<long> ReadJobRunIdAsync(
+        IGitHubRestClient restClient,
+        string repository,
+        long job,
+        RunNotFoundException runNotFound,
+        CancellationToken cancellationToken
+    )
+    {
+        WorkflowJobResponse response;
+
+        try
+        {
+            response = await restClient.GetAsync(
+                relativeUri: $"repos/{repository}/actions/jobs/{job}",
+                responseTypeInfo: GitHubJsonContext.Default.WorkflowJobResponse,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
+        {
+            // Neither a run nor a job, so the caller sees the same not-found answer as for a missing run
+            throw new RunNotFoundException(message: runNotFound.Message, innerException: exception);
+        }
+
+        return response is { Id: { } id, RunId: { } run } && id == job
+            ? run
+            : throw new GitHubInvalidResponseException("GitHub returned an invalid workflow job");
+    }
+
     // GitHub answers 404 for a missing repository and for a missing run alike, so the repository is read to tell
     // them apart: a missing repository is a failure of the read rather than a run that does not exist
     public static async ValueTask EnsureRepositoryAsync(

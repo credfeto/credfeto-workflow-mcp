@@ -109,6 +109,22 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
             };
     }
 
+    // A job id first misses as a run, then is read as a job, then the run that owns it is read
+    private static Func<int, HttpResponseMessage> JobIdUpstream()
+    {
+        return index =>
+            index switch
+            {
+                0 => Responses.Status(HttpStatusCode.NotFound),
+                1 => Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}"),
+                2 => Responses.Json(RunJson.Job(id: 20, runId: 7)),
+                3 => Responses.Json(RunJson.Run(7)),
+                4 => Responses.Json(RunJson.Jobs(1, RunJson.Job(id: 20, runId: 7, steps: FailedSteps))),
+                5 => Redirect(STORAGE),
+                _ => Unexpected(index),
+            };
+    }
+
     private static string FailedBuild(string name = "build")
     {
         return RunJson.Jobs(1, RunJson.Job(id: 20, runId: 5, name: name, steps: FailedSteps));
@@ -591,9 +607,9 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
     public async Task MissingRunIsNotFoundAsync()
     {
         using RecordingHttpMessageHandler upstream = new(index =>
-            index == 0
-                ? Responses.Status(HttpStatusCode.NotFound)
-                : Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}")
+            index == 1
+                ? Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}")
+                : Responses.Status(HttpStatusCode.NotFound)
         );
 
         RunLogResponse response = await this.ReadAsync(upstream);
@@ -605,6 +621,72 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
             ),
             actual: response
         );
+        Assert.Equal(
+            expected: [new Uri(API + "/actions/runs/5"), new Uri(API), new Uri(API + "/actions/jobs/5")],
+            actual: [.. upstream.Requests.Select(request => request.RequestUri)]
+        );
+    }
+
+    [Fact]
+    public async Task JobIdReadsTheLogsOfTheRunThatOwnsTheJobAsync()
+    {
+        byte[] zip = await this.ZipAsync(("build/3_Compile.txt", "a\n"));
+        using RecordingHttpMessageHandler upstream = new(JobIdUpstream());
+        using RecordingHttpMessageHandler storage = new(_ => Content(zip));
+
+        RunLogResponse response = await this.ReadAsync(upstream: upstream, storage: storage, run: "20");
+
+        Assert.Equal(expected: RunLogOutcome.Log, actual: response.Outcome);
+        Assert.Equal(
+            expected: "read the failed steps' logs of the run 7 of credfeto/credfeto-workflow-mcp",
+            actual: response.Message
+        );
+        Assert.Equal(expected: "== job build step Compile\n| a\n", actual: response.Log);
+        Assert.Equal(
+            expected:
+            [
+                new Uri(API + "/actions/runs/20"),
+                new Uri(API),
+                new Uri(API + "/actions/jobs/20"),
+                new Uri(API + "/actions/runs/7"),
+                new Uri(API + "/actions/runs/7/attempts/2/jobs?per_page=100"),
+                new Uri(API + "/actions/runs/7/attempts/2/logs"),
+            ],
+            actual: [.. upstream.Requests.Select(request => request.RequestUri)]
+        );
+    }
+
+    [Fact]
+    public async Task JobOfTheRunThatOwnsAJobIdIsReadAsync()
+    {
+        byte[] zip = await this.ZipAsync(("build/3_Compile.txt", "a\n"));
+        using RecordingHttpMessageHandler upstream = new(JobIdUpstream());
+        using RecordingHttpMessageHandler storage = new(_ => Content(zip));
+
+        RunLogResponse response = await this.ReadAsync(upstream: upstream, storage: storage, run: "20", job: "20");
+
+        Assert.Equal(expected: RunLogOutcome.Log, actual: response.Outcome);
+        Assert.Equal(expected: "== job build step Compile\n| a\n", actual: response.Log);
+    }
+
+    [Fact]
+    public async Task InvalidJobOfAnIdThatIsNotARunIsAFailureAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index switch
+            {
+                0 => Responses.Status(HttpStatusCode.NotFound),
+                1 => Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}"),
+                2 => Responses.Json("{\"id\":5}"),
+                _ => Unexpected(index),
+            }
+        );
+
+        RunLogFailedException exception = await Assert.ThrowsAsync<RunLogFailedException>(() =>
+            this.ReadAsync(upstream)
+        );
+
+        Assert.Equal(expected: FAILED, actual: exception.Message);
     }
 
     [Fact]

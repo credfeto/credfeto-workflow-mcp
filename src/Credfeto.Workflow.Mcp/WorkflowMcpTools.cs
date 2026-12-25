@@ -413,7 +413,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "pr_checks_wait", Title = "Wait for pull request checks", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Waits up to timeoutMinutes for the checks of a pull request, commit or branch head, judged as pr_checks does: a failure is reported at once, a pass only once the next read of the same head passes too, and checks still pending or not yet reported at the limit are returned as pending or no-checks so the caller can call again. Each check in lastRead has the runId, workflowRunId and jobId pr_checks gives; workflowRunId, not runId, is the id run_view, run_log and run_rerun take"
+        "Waits up to timeoutMinutes for the checks of a pull request, commit or branch head, judged as pr_checks does: a failure is reported at once, a pass only once the next read of the same head passes too, and checks still pending or not yet reported at the limit are returned as pending or no-checks so the caller can call again. Each check in lastRead has the runId, workflowRunId and jobId pr_checks gives; workflowRunId is the id run_view, run_log and run_rerun take, though they also accept a GitHub Actions check run's runId and read the run that owns it"
     )]
     public static async Task<PrChecksWaitResponse> PrChecksWaitAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -1259,11 +1259,14 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "run_view", Title = "Run view", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Reads one GitHub Actions run, its status, conclusion, head commit and branch, workflow, event, attempt and creation time, and the jobs of its latest attempt sorted by id"
+        "Reads one GitHub Actions run, or the run that owns the job whose id is given, with its status, conclusion, head commit and branch, workflow, event, attempt and creation time, and the jobs of its latest attempt sorted by id"
     )]
     public static async Task<RunViewResponse> RunViewAsync(
         [Description("The repository, as owner/name")] string repo,
-        [Description("The run's id, digits only")] string run,
+        [Description(
+            "The run's id, or the id of one of its jobs such as the runId pr_checks gives for a GitHub Actions check run, digits only"
+        )]
+            string run,
         IRunViewService service,
         CancellationToken cancellationToken = default
     )
@@ -1284,11 +1287,14 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "run_log", Title = "Run log", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Reads the last lines of the logs of a completed GitHub Actions run's failed steps, from its latest attempt, with each line made printable, a line holding a token redacted and long secrets masked; with grep, searches each failed step's whole log instead and returns the matching lines numbered as 'N:', their context lines as 'N-' and gaps as '--', with the total match count and whether more matched than were kept; the outcome is pending while the run or job has not completed and not found when the run or job is not in the repository"
+        "Reads the last lines of the logs of a completed GitHub Actions run's failed steps, from its latest attempt, with each line made printable, a line holding a token redacted and long secrets masked; with grep, searches each failed step's whole log instead and returns the matching lines numbered as 'N:', their context lines as 'N-' and gaps as '--', with the total match count and whether more matched than were kept; the outcome is pending while the run or job has not completed and not found when the run or job is not in the repository; given a job's id, the logs are those of the run that owns it"
     )]
     public static async Task<RunLogResponse> RunLogAsync(
         [Description("The repository, as owner/name")] string repo,
-        [Description("The run's id, digits only")] string run,
+        [Description(
+            "The run's id, or the id of one of its jobs such as the runId pr_checks gives for a GitHub Actions check run, digits only"
+        )]
+            string run,
         IRunLogService service,
         [Description("Only this job of the run: its id, digits only")] string? job = null,
         [Description("The most of the last lines of each failed step to keep, from 1 to 2000; ignored with grep")]
@@ -1332,11 +1338,14 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "run_rerun", Title = "Run rerun", ReadOnly = false, Destructive = false, Idempotent = false)]
     [InModes(ToolModes.All)]
     [Description(
-        "Reruns one GitHub Actions run of an open pull request's head: its failed jobs, or, when it has none and a check the pull request's base branch requires never ran on the head commit, the whole run. Refused, naming the rule, when the run is on the default branch, is not the head of an open pull request, or has no failed jobs and no required check missing; the outcome is pending while the run has not completed and not found when the run is not in the repository"
+        "Reruns one GitHub Actions run of an open pull request's head: its failed jobs, or, when it has none and a check the pull request's base branch requires never ran on the head commit, the whole run. Refused, naming the rule, when the run is on the default branch, is not the head of an open pull request, or has no failed jobs and no required check missing; the outcome is pending while the run has not completed and not found when the run is not in the repository; given a job's id, the run that owns it is the one judged, rerun and reported"
     )]
     public static async Task<RunRerunResult> RunRerunAsync(
         [Description("The repository, as owner/name")] string repo,
-        [Description("The run's id, digits only")] string run,
+        [Description(
+            "The run's id, or the id of one of its jobs such as the runId pr_checks gives for a GitHub Actions check run, digits only"
+        )]
+            string run,
         IRunRerunService service,
         CancellationToken cancellationToken = default
     )

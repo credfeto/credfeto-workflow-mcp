@@ -136,15 +136,95 @@ public sealed class RunViewServiceTests : GitHubClientTestBase
     public async Task MissingRunIsNotFoundAsync()
     {
         using RecordingHttpMessageHandler upstream = new(index =>
-            index == 0
-                ? Responses.Status(HttpStatusCode.NotFound)
-                : Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}")
+            index == 1
+                ? Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}")
+                : Responses.Status(HttpStatusCode.NotFound)
         );
 
         RunNotFoundException exception = await Assert.ThrowsAsync<RunNotFoundException>(() => this.ViewAsync(upstream));
 
         Assert.Equal(expected: "the run 5 was not found in credfeto/credfeto-workflow-mcp", actual: exception.Message);
-        Assert.Equal(expected: new Uri(API), actual: upstream.Requests[1].RequestUri);
+        Assert.Equal(
+            expected: [new Uri(API + "/actions/runs/5"), new Uri(API), new Uri(API + "/actions/jobs/5")],
+            actual: [.. upstream.Requests.Select(request => request.RequestUri)]
+        );
+    }
+
+    [Fact]
+    public async Task JobIdReadsTheRunThatOwnsTheJobAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index switch
+            {
+                0 => Responses.Status(HttpStatusCode.NotFound),
+                1 => Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}"),
+                2 => Responses.Json(RunJson.Job(id: 5, runId: 7)),
+                3 => Responses.Json(RunJson.Run(7)),
+                _ => Responses.Json(RunJson.Jobs(1, RunJson.Job(id: 5, runId: 7))),
+            }
+        );
+
+        RunViewResponse response = await this.ViewAsync(upstream);
+
+        Assert.Equal(expected: 7, actual: response.Id);
+        Assert.Equal(
+            expected: [new RunJobEntry(Id: 5, Name: "build", Status: "completed", Conclusion: "failure")],
+            actual: response.Jobs
+        );
+        Assert.Equal(
+            expected:
+            [
+                new Uri(API + "/actions/runs/5"),
+                new Uri(API),
+                new Uri(API + "/actions/jobs/5"),
+                new Uri(API + "/actions/runs/7"),
+                new Uri(API + "/actions/runs/7/attempts/2/jobs?per_page=100"),
+            ],
+            actual: [.. upstream.Requests.Select(request => request.RequestUri)]
+        );
+    }
+
+    [Theory]
+    [InlineData("{\"id\":5}")]
+    [InlineData("{\"run_id\":7}")]
+    [InlineData("{\"id\":6,\"run_id\":7}")]
+    public async Task InvalidJobOfAnIdThatIsNotARunIsAFailureAsync(string json)
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index switch
+            {
+                0 => Responses.Status(HttpStatusCode.NotFound),
+                1 => Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}"),
+                2 => Responses.Json(json),
+                _ => Unexpected(index),
+            }
+        );
+
+        RunViewFailedException exception = await Assert.ThrowsAsync<RunViewFailedException>(() =>
+            this.ViewAsync(upstream)
+        );
+
+        Assert.Equal(expected: FAILED, actual: exception.Message);
+        Assert.Equal(expected: 3, actual: upstream.Requests.Count);
+    }
+
+    [Fact]
+    public async Task MissingRunOfAJobIsNotFoundAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index switch
+            {
+                1 or 4 => Responses.Json(
+                    "{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}"
+                ),
+                2 => Responses.Json(RunJson.Job(id: 5, runId: 7)),
+                _ => Responses.Status(HttpStatusCode.NotFound),
+            }
+        );
+
+        RunNotFoundException exception = await Assert.ThrowsAsync<RunNotFoundException>(() => this.ViewAsync(upstream));
+
+        Assert.Equal(expected: "the run 7 was not found in credfeto/credfeto-workflow-mcp", actual: exception.Message);
     }
 
     [Fact]
