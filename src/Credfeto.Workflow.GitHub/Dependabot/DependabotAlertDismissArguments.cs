@@ -34,12 +34,9 @@ public static class DependabotAlertDismissArguments
 
         // A repeated number would read the alert twice and report it twice, once as dismissed and once as already
         // dismissed, which hides that the caller asked for it more than once
-        if (value.ToHashSet().Count != value.Count)
-        {
-            throw ParameterValidationException.For(parameterName: parameterName, rule: DUPLICATE_ALERT_RULE);
-        }
-
-        return value;
+        return value.ToHashSet().Count == value.Count
+            ? value
+            : throw ParameterValidationException.For(parameterName: parameterName, rule: DUPLICATE_ALERT_RULE);
     }
 
     // The reasons GitHub accepts for a dismissal
