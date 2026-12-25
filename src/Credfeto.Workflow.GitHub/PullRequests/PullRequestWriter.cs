@@ -39,6 +39,26 @@ internal static partial class PullRequestWriter
         CancellationToken cancellationToken
     )
     {
+        _ = await UpdateAsync(
+            restClient: restClient,
+            repository: repository,
+            number: number,
+            title: title,
+            body: body,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // The updated pull request is returned, so a caller can act on its draft state and node id without reading it
+    public static async ValueTask<PullRequestUpdateResponse> UpdateAsync(
+        IGitHubRestClient restClient,
+        string repository,
+        int number,
+        string title,
+        string body,
+        CancellationToken cancellationToken
+    )
+    {
         PullRequestUpdateResponse response = await restClient.PatchAsync(
             relativeUri: $"repos/{repository}/pulls/{number.ToString(CultureInfo.InvariantCulture)}",
             body: new PullRequestUpdateRequest(Title: title, Body: body),
@@ -51,6 +71,8 @@ internal static partial class PullRequestWriter
         {
             throw new GitHubInvalidResponseException("GitHub returned another pull request for the update");
         }
+
+        return response;
     }
 
     public static async ValueTask MarkReadyAsync(

@@ -167,16 +167,16 @@ public sealed class PrCreateServiceBoardTokenTests : PrCreateServiceTestBase
         this.BoardTokenIsConfigured();
         this.CallerResolveFailsWith(new WorkflowBoardNotFoundException("no project titled Workflow"));
         this.OpenPullRequests(Entry());
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
+        using RecordingHttpMessageHandler upstream = new(AdoptDraftFlow);
 
         PrCreateResponse response = await this.CreateAsync(upstream: upstream);
 
         Assert.False(condition: response.Created, userMessage: "The existing pull request should be returned");
         Assert.Equal(
-            expected: "an open pull request already exists for the --head (base main); its title and body were not changed",
+            expected: "an open pull request already exists for the --head (base main), so it was adopted: its title and body were updated",
             actual: response.Note
         );
-        Assert.Empty(upstream.Requests);
+        Assert.Equal(expected: HttpMethod.Patch, actual: Assert.Single(upstream.Requests).Method);
         await this.DidNotReadTheBoardAsync();
         await this.DidNotWriteTheBoardAsync();
         await this.DidNotAddWithTheBoardTokenAsync();
