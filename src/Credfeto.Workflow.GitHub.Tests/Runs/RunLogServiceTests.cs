@@ -109,8 +109,9 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
             };
     }
 
-    // A job id first misses as a run, then is read as a job, then the run that owns it is read
-    private static Func<int, HttpResponseMessage> JobIdUpstream()
+    // A job id first misses as a run, then is read as a job, then the run that owns it is read with its two failed
+    // jobs, so reading the logs of only the job asked for can be told apart from reading the whole run's
+    private static Func<int, HttpResponseMessage> JobIdUpstream(string runStatus = "completed")
     {
         return index =>
             index switch
@@ -118,11 +119,22 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
                 0 => Responses.Status(HttpStatusCode.NotFound),
                 1 => Responses.Json("{\"full_name\":\"credfeto/credfeto-workflow-mcp\",\"default_branch\":\"main\"}"),
                 2 => Responses.Json(RunJson.Job(id: 20, runId: 7)),
-                3 => Responses.Json(RunJson.Run(7)),
-                4 => Responses.Json(RunJson.Jobs(1, RunJson.Job(id: 20, runId: 7, steps: FailedSteps))),
+                3 => Responses.Json(RunJson.Run(id: 7, status: runStatus, conclusion: "")),
+                4 => Responses.Json(
+                    RunJson.Jobs(
+                        2,
+                        RunJson.Job(id: 20, runId: 7, name: "build", steps: FailedSteps),
+                        RunJson.Job(id: 21, runId: 7, name: "test", steps: FailedSteps)
+                    )
+                ),
                 5 => Redirect(STORAGE),
                 _ => Unexpected(index),
             };
+    }
+
+    private Task<byte[]> JobIdZipAsync()
+    {
+        return this.ZipAsync(("build/3_Compile.txt", "built\n"), ("test/3_Compile.txt", "tested\n"));
     }
 
     private static string FailedBuild(string name = "build")
@@ -219,7 +231,12 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
         );
     }
 
-    private static RunLogResponse Outcome(RunLogOutcome outcome, string message)
+    private static RunLogResponse Outcome(
+        RunLogOutcome outcome,
+        string message,
+        long? run = 5,
+        RunIdKind? from = RunIdKind.Run
+    )
     {
         return new(
             Outcome: outcome,
@@ -231,7 +248,9 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
             Redacted: 0,
             Masked: 0,
             Matches: null,
-            Truncated: false
+            Truncated: false,
+            Run: run,
+            ResolvedFrom: from
         );
     }
 
@@ -247,7 +266,9 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
             Redacted: 0,
             Masked: 0,
             Matches: matches,
-            Truncated: truncated
+            Truncated: truncated,
+            Run: 5,
+            ResolvedFrom: RunIdKind.Run
         );
     }
 
@@ -274,7 +295,9 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
                 Redacted: 0,
                 Masked: 0,
                 Matches: null,
-                Truncated: false
+                Truncated: false,
+                Run: 5,
+                ResolvedFrom: RunIdKind.Run
             ),
             actual: response
         );
@@ -432,7 +455,9 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
                 Redacted: 0,
                 Masked: 0,
                 Matches: null,
-                Truncated: false
+                Truncated: false,
+                Run: 5,
+                ResolvedFrom: RunIdKind.Run
             ),
             actual: response
         );
@@ -519,7 +544,9 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
                 Redacted: 0,
                 Masked: 0,
                 Matches: null,
-                Truncated: false
+                Truncated: false,
+                Run: 5,
+                ResolvedFrom: RunIdKind.Run
             ),
             actual: response
         );
@@ -617,7 +644,9 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
         Assert.Equal(
             expected: Outcome(
                 outcome: RunLogOutcome.NotFound,
-                message: "the run 5 was not found in credfeto/credfeto-workflow-mcp"
+                message: "the run 5 was not found in credfeto/credfeto-workflow-mcp",
+                run: null,
+                from: null
             ),
             actual: response
         );
@@ -628,20 +657,31 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
     }
 
     [Fact]
-    public async Task JobIdReadsTheLogsOfTheRunThatOwnsTheJobAsync()
+    public async Task JobIdReadsOnlyThatJobsLogsFromTheRunThatOwnsItAsync()
     {
-        byte[] zip = await this.ZipAsync(("build/3_Compile.txt", "a\n"));
+        byte[] zip = await this.JobIdZipAsync();
         using RecordingHttpMessageHandler upstream = new(JobIdUpstream());
         using RecordingHttpMessageHandler storage = new(_ => Content(zip));
 
         RunLogResponse response = await this.ReadAsync(upstream: upstream, storage: storage, run: "20");
 
-        Assert.Equal(expected: RunLogOutcome.Log, actual: response.Outcome);
         Assert.Equal(
-            expected: "read the failed steps' logs of the run 7 of credfeto/credfeto-workflow-mcp",
-            actual: response.Message
+            expected: new RunLogResponse(
+                Outcome: RunLogOutcome.Log,
+                Message: "read the failed steps' logs of the run 7 of credfeto/credfeto-workflow-mcp",
+                Log: "== job build step Compile\n| built\n",
+                Jobs: 1,
+                Steps: 1,
+                Lines: 1,
+                Redacted: 0,
+                Masked: 0,
+                Matches: null,
+                Truncated: false,
+                Run: 7,
+                ResolvedFrom: RunIdKind.Job
+            ),
+            actual: response
         );
-        Assert.Equal(expected: "== job build step Compile\n| a\n", actual: response.Log);
         Assert.Equal(
             expected:
             [
@@ -657,16 +697,56 @@ public sealed class RunLogServiceTests : GitHubClientTestBase
     }
 
     [Fact]
-    public async Task JobOfTheRunThatOwnsAJobIdIsReadAsync()
+    public async Task JobAskedForWinsOverTheJobIdAsync()
     {
-        byte[] zip = await this.ZipAsync(("build/3_Compile.txt", "a\n"));
+        byte[] zip = await this.JobIdZipAsync();
         using RecordingHttpMessageHandler upstream = new(JobIdUpstream());
         using RecordingHttpMessageHandler storage = new(_ => Content(zip));
 
-        RunLogResponse response = await this.ReadAsync(upstream: upstream, storage: storage, run: "20", job: "20");
+        RunLogResponse response = await this.ReadAsync(upstream: upstream, storage: storage, run: "20", job: "21");
+
+        Assert.Equal(expected: "== job test step Compile\n| tested\n", actual: response.Log);
+        Assert.Equal(expected: 1, actual: response.Jobs);
+        Assert.Equal(expected: RunIdKind.Job, actual: response.ResolvedFrom);
+    }
+
+    [Fact]
+    public async Task JobIdOfACompletedJobOfARunStillGoingIsReadAsync()
+    {
+        byte[] zip = await this.JobIdZipAsync();
+        using RecordingHttpMessageHandler upstream = new(JobIdUpstream(runStatus: "in_progress"));
+        using RecordingHttpMessageHandler storage = new(_ => Content(zip));
+
+        RunLogResponse response = await this.ReadAsync(upstream: upstream, storage: storage, run: "20");
 
         Assert.Equal(expected: RunLogOutcome.Log, actual: response.Outcome);
-        Assert.Equal(expected: "== job build step Compile\n| a\n", actual: response.Log);
+        Assert.Equal(expected: "== job build step Compile\n| built\n", actual: response.Log);
+    }
+
+    [Fact]
+    public async Task RunIdReadsEveryFailedJobOfTheRunAsync()
+    {
+        byte[] zip = await this.JobIdZipAsync();
+        using RecordingHttpMessageHandler upstream = new(
+            Upstream(
+                RunJson.Jobs(
+                    2,
+                    RunJson.Job(id: 20, runId: 5, name: "build", steps: FailedSteps),
+                    RunJson.Job(id: 21, runId: 5, name: "test", steps: FailedSteps)
+                )
+            )
+        );
+        using RecordingHttpMessageHandler storage = new(_ => Content(zip));
+
+        RunLogResponse response = await this.ReadAsync(upstream: upstream, storage: storage);
+
+        Assert.Equal(
+            expected: "== job build step Compile\n| built\n== job test step Compile\n| tested\n",
+            actual: response.Log
+        );
+        Assert.Equal(expected: 2, actual: response.Jobs);
+        Assert.Equal(expected: 5, actual: response.Run);
+        Assert.Equal(expected: RunIdKind.Run, actual: response.ResolvedFrom);
     }
 
     [Fact]

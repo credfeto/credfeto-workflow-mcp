@@ -38,7 +38,14 @@ public sealed class WorkflowMcpRunRerunToolsTests : TestBase
         string? rule
     )
     {
-        RunRerunResult expected = new(Outcome: outcome, Message: message, Run: 5, Attempt: attempt, Rule: rule);
+        RunRerunResult expected = new(
+            Outcome: outcome,
+            Message: message,
+            Run: 5,
+            Attempt: attempt,
+            Rule: rule,
+            ResolvedFrom: RunIdKind.Run
+        );
         this._service.RerunAsync(repository: REPOSITORY, run: RUN, cancellationToken: Arg.Any<CancellationToken>())
             .Returns(expected);
 

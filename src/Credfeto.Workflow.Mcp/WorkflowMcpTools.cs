@@ -1259,7 +1259,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "run_view", Title = "Run view", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Reads one GitHub Actions run, or the run that owns the job whose id is given, with its status, conclusion, head commit and branch, workflow, event, attempt and creation time, and the jobs of its latest attempt sorted by id"
+        "Reads one GitHub Actions run, or the run that owns the job whose id is given, with its status, conclusion, head commit and branch, workflow, event, attempt and creation time, and the jobs of its latest attempt sorted by id; resolvedFrom says whether the id given was the run's (Run) or one of its jobs' (Job)"
     )]
     public static async Task<RunViewResponse> RunViewAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -1287,7 +1287,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "run_log", Title = "Run log", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
-        "Reads the last lines of the logs of a completed GitHub Actions run's failed steps, from its latest attempt, with each line made printable, a line holding a token redacted and long secrets masked; with grep, searches each failed step's whole log instead and returns the matching lines numbered as 'N:', their context lines as 'N-' and gaps as '--', with the total match count and whether more matched than were kept; the outcome is pending while the run or job has not completed and not found when the run or job is not in the repository; given a job's id, the logs are those of the run that owns it"
+        "Reads the last lines of the logs of a completed GitHub Actions run's failed steps, from its latest attempt, with each line made printable, a line holding a token redacted and long secrets masked; with grep, searches each failed step's whole log instead and returns the matching lines numbered as 'N:', their context lines as 'N-' and gaps as '--', with the total match count and whether more matched than were kept; the outcome is pending while the run or job has not completed and not found when the run or job is not in the repository; given a job's id, only that job's logs are read from the run that owns it, unless job names another; run is the run read and resolvedFrom whether the id given was the run's (Run) or one of its jobs' (Job), both absent when it was neither"
     )]
     public static async Task<RunLogResponse> RunLogAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -1338,7 +1338,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "run_rerun", Title = "Run rerun", ReadOnly = false, Destructive = false, Idempotent = false)]
     [InModes(ToolModes.All)]
     [Description(
-        "Reruns one GitHub Actions run of an open pull request's head: its failed jobs, or, when it has none and a check the pull request's base branch requires never ran on the head commit, the whole run. Refused, naming the rule, when the run is on the default branch, is not the head of an open pull request, or has no failed jobs and no required check missing; the outcome is pending while the run has not completed and not found when the run is not in the repository; given a job's id, the run that owns it is the one judged, rerun and reported"
+        "Reruns one GitHub Actions run of an open pull request's head: its failed jobs, or, when it has none and a check the pull request's base branch requires never ran on the head commit, the whole run. Refused, naming the rule, when the run is on the default branch, is not the head of an open pull request, or has no failed jobs and no required check missing; the outcome is pending while the run has not completed and not found when the run is not in the repository; given a job's id, the run that owns it is the one judged, rerun and reported, and the message says so; resolvedFrom says whether the id given was the run's (Run) or one of its jobs' (Job), and is absent when it was neither"
     )]
     public static async Task<RunRerunResult> RunRerunAsync(
         [Description("The repository, as owner/name")] string repo,

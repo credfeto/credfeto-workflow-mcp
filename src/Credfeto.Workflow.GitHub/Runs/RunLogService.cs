@@ -70,7 +70,8 @@ public sealed class RunLogService : IRunLogService
                     Context: RunQuery.Context(value: context, parameterName: nameof(context)),
                     MaxMatches: RunQuery.MaxMatches(value: maxMatches, parameterName: nameof(maxMatches)),
                     FromLine: RunQuery.FromLine(value: fromLine, parameterName: nameof(fromLine))
-                )
+                ),
+            From: null
         );
 
         return this.ReadAsync(request: request, cancellationToken: cancellationToken);
@@ -80,26 +81,29 @@ public sealed class RunLogService : IRunLogService
     {
         try
         {
-            WorkflowRunResponse run = await RunReader.ReadRunOrJobRunAsync(
+            ResolvedRun resolved = await RunReader.ReadRunOrJobRunAsync(
                 restClient: this._restClient,
                 repository: request.Repository,
                 id: request.Run,
                 cancellationToken: cancellationToken
             );
 
-            // The id asked for may be a job's, so the rest of the read works on the run that owns it
+            // The id asked for may be a job's, so the rest of the read works on the run that owns it and only that
+            // job's logs are read, unless a job was asked for as well, which then wins
             return await this.ReadRunAsync(
                 request: request with
                 {
-                    Run = run.Id!.Value,
+                    Run = resolved.Run.Id!.Value,
+                    Job = request.Job ?? resolved.Job,
+                    From = resolved.From,
                 },
-                run: run,
+                run: resolved.Run,
                 cancellationToken: cancellationToken
             );
         }
         catch (RunNotFoundException exception)
         {
-            return Outcome(outcome: RunLogOutcome.NotFound, message: exception.Message);
+            return Outcome(request: request, outcome: RunLogOutcome.NotFound, message: exception.Message);
         }
         catch (RepositoryNotFoundException exception)
         {
@@ -127,6 +131,7 @@ public sealed class RunLogService : IRunLogService
         if (request.Job is null && !IsCompleted(run.Status))
         {
             return Outcome(
+                request: request,
                 outcome: RunLogOutcome.Pending,
                 message: $"the run {request.Run} of {request.Repository} has not completed"
             );
@@ -159,6 +164,7 @@ public sealed class RunLogService : IRunLogService
             if (job is null || job.RunId != request.Run)
             {
                 return Outcome(
+                    request: request,
                     outcome: RunLogOutcome.NotFound,
                     message: $"the job {jobId} is not a job of the run {request.Run} in {request.Repository}"
                 );
@@ -167,6 +173,7 @@ public sealed class RunLogService : IRunLogService
             if (!IsCompleted(job.Status))
             {
                 return Outcome(
+                    request: request,
                     outcome: RunLogOutcome.Pending,
                     message: $"the job {jobId} of the run {request.Run} of {request.Repository} has not completed"
                 );
@@ -326,11 +333,14 @@ public sealed class RunLogService : IRunLogService
             Redacted: redacted,
             Masked: masked,
             Matches: matches,
-            Truncated: matches > log.Kept
+            Truncated: matches > log.Kept,
+            Run: request.Run,
+            ResolvedFrom: request.From
         );
     }
 
-    private static RunLogResponse Outcome(RunLogOutcome outcome, string message)
+    // A request has no From until its id has been resolved to a run, so an id that resolved to nothing reports no run
+    private static RunLogResponse Outcome(RunLogRequest request, RunLogOutcome outcome, string message)
     {
         return new(
             Outcome: outcome,
@@ -342,7 +352,9 @@ public sealed class RunLogService : IRunLogService
             Redacted: 0,
             Masked: 0,
             Matches: null,
-            Truncated: false
+            Truncated: false,
+            Run: request.From is null ? null : request.Run,
+            ResolvedFrom: request.From
         );
     }
 
@@ -356,9 +368,16 @@ public sealed class RunLogService : IRunLogService
         return conclusion is not null && FailedConclusions.Contains(conclusion);
     }
 
-    // Search is null when the tail of each failed step is read
+    // Search is null when the tail of each failed step is read; From is null until Run has been resolved to a run
     [DebuggerDisplay("{Repository} {Run} {Job} {Lines}")]
-    private sealed record RunLogRequest(string Repository, long Run, long? Job, int Lines, RunLogSearch? Search);
+    private sealed record RunLogRequest(
+        string Repository,
+        long Run,
+        long? Job,
+        int Lines,
+        RunLogSearch? Search,
+        RunIdKind? From
+    );
 
     [DebuggerDisplay("{Job}: {Step}")]
     private sealed record RunLogSection(

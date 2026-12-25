@@ -55,7 +55,7 @@ internal static class RunReader
     // pr_checks reports a check run's id, which is the id of an Actions job rather than of its workflow run, so an id
     // that is not a run is read as a job and the run that owns the job is read instead. A run id is tried first, so a
     // real run id costs no extra request
-    public static async ValueTask<WorkflowRunResponse> ReadRunOrJobRunAsync(
+    public static async ValueTask<ResolvedRun> ReadRunOrJobRunAsync(
         IGitHubRestClient restClient,
         string repository,
         long id,
@@ -64,12 +64,14 @@ internal static class RunReader
     {
         try
         {
-            return await ReadRunAsync(
+            WorkflowRunResponse response = await ReadRunAsync(
                 restClient: restClient,
                 repository: repository,
                 run: id,
                 cancellationToken: cancellationToken
             );
+
+            return new(Run: response, Job: null);
         }
         catch (RunNotFoundException exception)
         {
@@ -81,12 +83,14 @@ internal static class RunReader
                 cancellationToken: cancellationToken
             );
 
-            return await ReadRunAsync(
+            WorkflowRunResponse response = await ReadRunAsync(
                 restClient: restClient,
                 repository: repository,
                 run: run,
                 cancellationToken: cancellationToken
             );
+
+            return new(Run: response, Job: id);
         }
     }
 
