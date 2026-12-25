@@ -626,6 +626,33 @@ Accept: application/vnd.github+json
 X-GitHub-Api-Version: 2026-03-10
 User-Agent: credfeto-workflow-mcp
 
+### REST: one Dependabot alert, read before it is dismissed (repo_dependabot_alert_dismiss)
+# Only an open alert is dismissed; dismissed, auto_dismissed and fixed alerts are reported without a change, and
+# an alert for a package other than the one asked for is left open. A 404 means the alert is missing or the caller
+# cannot see it; a 403 means the caller cannot read or dismiss it.
+GET {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/dependabot/alerts/7
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+
+### REST: dismiss one open Dependabot alert (repo_dependabot_alert_dismiss)
+# Needs write access to Dependabot alerts, or the security_events scope for a classic token. The reason is one of
+# fix_started, inaccurate, no_bandwidth, not_used or tolerable_risk, and the comment is at most 280 characters.
+# The response is the alert, whose state must be dismissed.
+PATCH {{apiBaseUrl}}repos/credfeto/credfeto-workflow-mcp/dependabot/alerts/7
+Authorization: Bearer {{token}}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2026-03-10
+User-Agent: credfeto-workflow-mcp
+Content-Type: application/json
+
+{
+  "state": "dismissed",
+  "dismissed_reason": "tolerable_risk",
+  "dismissed_comment": "Only reachable from test code"
+}
+
 ### REST: a repository's own security advisories, newest first (repo_advisories)
 # Follow the Link header's rel="next" URL until there is none; more than 1000 is refused. A 404 means the
 # repository is missing or the caller cannot see it.

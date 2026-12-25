@@ -70,6 +70,7 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IAuthStatusService>()
             .AddMockedService<IWorkflowListService>()
             .AddMockedService<IDependabotAlertsService>()
+            .AddMockedService<IDependabotAlertDismissService>()
             .AddMockedService<ISecurityAdvisoriesService>()
             .AddMockedService<IAdvisoryViewService>()
             .AddMockedService<IImageDigestService>()

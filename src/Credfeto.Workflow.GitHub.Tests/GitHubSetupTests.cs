@@ -667,6 +667,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void DependabotAlertDismissServiceShouldBeRegistered()
+    {
+        this.RequireService<IDependabotAlertDismissService>();
+    }
+
+    [Fact]
+    public void DependabotAlertDismissServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IDependabotAlertDismissService, DependabotAlertDismissService>();
+    }
+
+    [Fact]
     public void SecurityAdvisoriesServiceShouldBeRegistered()
     {
         this.RequireService<ISecurityAdvisoriesService>();

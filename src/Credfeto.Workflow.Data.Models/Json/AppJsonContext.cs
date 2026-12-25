@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using Credfeto.Workflow.Data.Models.Models;
 
@@ -15,8 +16,10 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(CommentAddResult))]
 [JsonSerializable(typeof(CommentEditResult))]
 [JsonSerializable(typeof(CommentViewResult))]
+[JsonSerializable(typeof(DependabotAlertDismissResult))]
 [JsonSerializable(typeof(DependabotAlertsResult))]
 [JsonSerializable(typeof(ImageDigestResult))]
+[JsonSerializable(typeof(IReadOnlyList<int>))]
 [JsonSerializable(typeof(IssueAddSubIssueResponse))]
 [JsonSerializable(typeof(IssueCloseResponse))]
 [JsonSerializable(typeof(IssueCreateResponse))]

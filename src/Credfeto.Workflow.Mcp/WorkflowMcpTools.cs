@@ -1079,6 +1079,62 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    // Not idempotent: a repeated call reports the alerts it dismissed as already dismissed rather than dismissed
+    [McpServerTool(
+        Name = "repo_dependabot_alert_dismiss",
+        Title = "Repository Dependabot alert dismiss",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = false
+    )]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Dismisses open Dependabot alerts of a repository, one at a time in the order given, with a reason and a comment; the comment is leak checked before any alert is read. Each alert is reported as Dismissed, AlreadyDismissed, AlreadyFixed, NotFound, NoPermission (the caller's token cannot dismiss it) or PackageMismatch (it is not for the package given, so it was left open). Any other GitHub failure stops the call with an error naming the alert, and the alerts before it may already be dismissed"
+    )]
+    public static async Task<DependabotAlertDismissResult> RepoDependabotAlertDismissAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The alert numbers to dismiss, from 1 to 50 of them, each named once")] IReadOnlyList<int> alerts,
+        [Description("Why the alerts are dismissed: fix_started, inaccurate, no_bandwidth, not_used or tolerable_risk")]
+            string reason,
+        [Description(
+            "Why the alerts are dismissed, as visible text of at most 280 characters; it is recorded on every alert"
+        )]
+            string comment,
+        IDependabotAlertDismissService service,
+        [Description(
+            "Only dismiss the alerts for this package, compared ignoring case; any alert for another package is left open"
+        )]
+            string? package = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.DismissAsync(
+                repository: repo,
+                alerts: alerts,
+                reason: reason,
+                comment: comment,
+                package: package,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception)
+            when (exception
+                    is DependabotAlertDismissRefusedException
+                        or DependabotAlertDismissFailedException
+                        or ParameterValidationException
+                        or RepositoryNotFoundException
+                        or RepositoryVisibilityLookupFailedException
+                        or LeakCheckFailedException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never the comment or upstream
+            // detail, so it is safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "repo_advisories", Title = "Repository security advisories", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
