@@ -68,6 +68,7 @@ public sealed class RunViewServiceTests : GitHubClientTestBase
         Assert.Equal(expected: "push", actual: response.Event);
         Assert.Equal(expected: 2, actual: response.Attempt);
         Assert.Equal(expected: "2026-01-02T02:04:05Z", actual: response.CreatedAt);
+        Assert.Equal(expected: RunIdKind.Run, actual: response.ResolvedFrom);
         Assert.Equal(
             expected:
             [
@@ -167,6 +168,7 @@ public sealed class RunViewServiceTests : GitHubClientTestBase
         RunViewResponse response = await this.ViewAsync(upstream);
 
         Assert.Equal(expected: 7, actual: response.Id);
+        Assert.Equal(expected: RunIdKind.Job, actual: response.ResolvedFrom);
         Assert.Equal(
             expected: [new RunJobEntry(Id: 5, Name: "build", Status: "completed", Conclusion: "failure")],
             actual: response.Jobs

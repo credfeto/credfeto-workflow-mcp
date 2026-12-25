@@ -17,9 +17,26 @@ public sealed class RunRerunResultJsonTests : TestBase
                 Message: "Rerunning failed jobs of run 5 (attempt 3)",
                 Run: 5,
                 Attempt: 3,
-                Rule: null
+                Rule: null,
+                ResolvedFrom: RunIdKind.Run
             ),
-            json: "{\"outcome\":\"Success\",\"message\":\"Rerunning failed jobs of run 5 (attempt 3)\",\"run\":5,\"attempt\":3}"
+            json: "{\"outcome\":\"Success\",\"message\":\"Rerunning failed jobs of run 5 (attempt 3)\",\"run\":5,\"attempt\":3,\"resolvedFrom\":\"Run\"}"
+        );
+    }
+
+    [Fact]
+    public static void ARerunOfAJobIdSaysTheIdWasAJobs()
+    {
+        AssertRoundTrips(
+            result: new(
+                Outcome: RunRerunOutcome.Success,
+                Message: "Rerunning failed jobs of run 5 (attempt 3) (the id 20 is a job of the run 5)",
+                Run: 5,
+                Attempt: 3,
+                Rule: null,
+                ResolvedFrom: RunIdKind.Job
+            ),
+            json: "{\"outcome\":\"Success\",\"message\":\"Rerunning failed jobs of run 5 (attempt 3) (the id 20 is a job of the run 5)\",\"run\":5,\"attempt\":3,\"resolvedFrom\":\"Job\"}"
         );
     }
 
@@ -32,9 +49,10 @@ public sealed class RunRerunResultJsonTests : TestBase
                 Message: "rerun refused: default branch",
                 Run: 5,
                 Attempt: null,
-                Rule: "default branch"
+                Rule: "default branch",
+                ResolvedFrom: RunIdKind.Run
             ),
-            json: "{\"outcome\":\"Refused\",\"message\":\"rerun refused: default branch\",\"run\":5,\"rule\":\"default branch\"}"
+            json: "{\"outcome\":\"Refused\",\"message\":\"rerun refused: default branch\",\"run\":5,\"rule\":\"default branch\",\"resolvedFrom\":\"Run\"}"
         );
     }
 
@@ -47,7 +65,7 @@ public sealed class RunRerunResultJsonTests : TestBase
     )
     {
         AssertRoundTrips(
-            result: new(Outcome: outcome, Message: "the run 5", Run: 5, Attempt: null, Rule: null),
+            result: new(Outcome: outcome, Message: "the run 5", Run: 5, Attempt: null, Rule: null, ResolvedFrom: null),
             json: "{\"outcome\":\"" + name + "\",\"message\":\"the run 5\",\"run\":5}"
         );
     }

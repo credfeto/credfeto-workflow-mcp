@@ -1671,7 +1671,8 @@ public sealed class WorkflowMcpToolsTests : TestBase
             Event: "push",
             Attempt: 2,
             CreatedAt: "2026-01-02T03:04:05Z",
-            Jobs: [new RunJobEntry(Id: 20, Name: "build", Status: "completed", Conclusion: "failure")]
+            Jobs: [new RunJobEntry(Id: 20, Name: "build", Status: "completed", Conclusion: "failure")],
+            ResolvedFrom: RunIdKind.Run
         );
         this.RunViewServiceCallAsync().Returns(expected);
 
@@ -1746,7 +1747,9 @@ public sealed class WorkflowMcpToolsTests : TestBase
             Redacted: 0,
             Masked: 0,
             Matches: null,
-            Truncated: false
+            Truncated: false,
+            Run: 5,
+            ResolvedFrom: RunIdKind.Run
         );
         this.RunLogServiceCallAsync().Returns(expected);
 
@@ -1768,7 +1771,9 @@ public sealed class WorkflowMcpToolsTests : TestBase
             Redacted: 0,
             Masked: 0,
             Matches: 3,
-            Truncated: true
+            Truncated: true,
+            Run: 5,
+            ResolvedFrom: RunIdKind.Run
         );
         this._runLogService.ReadFailedAsync(
                 repository: REPOSITORY,

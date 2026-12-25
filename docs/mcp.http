@@ -2598,7 +2598,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the run_view tool; expects the run's status, conclusion, headSha, headBranch, workflow, event, attempt, createdAt and the jobs of its latest attempt sorted by id
+### Call the run_view tool; expects the run's status, conclusion, headSha, headBranch, workflow, event, attempt, createdAt, the jobs of its latest attempt sorted by id and resolvedFrom "Run" (or "Job", with the owning run's id, when run is a job's id such as pr_checks gives)
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2636,7 +2636,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### Call the run_log tool; expects outcome "Log" with the sanitised last 200 lines of each failed step of the latest attempt, an empty log when no step failed, "Pending" while the run is running or "NotFound" for a missing run
+### Call the run_log tool; expects outcome "Log" with the sanitised last 200 lines of each failed step of the latest attempt, an empty log when no step failed, "Pending" while the run is running or "NotFound" for a missing run; with run and resolvedFrom "Run", or "Job" with only that job's steps when run is a job's id
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json

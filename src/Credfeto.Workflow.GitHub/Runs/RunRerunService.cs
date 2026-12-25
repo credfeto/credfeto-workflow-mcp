@@ -71,7 +71,8 @@ public sealed class RunRerunService : IRunRerunService
                 Message: exception.Message,
                 Run: run,
                 Attempt: null,
-                Rule: null
+                Rule: null,
+                ResolvedFrom: null
             );
         }
         catch (Exception exception)
@@ -94,17 +95,48 @@ public sealed class RunRerunService : IRunRerunService
         }
     }
 
-    // Every rule is checked before the status, so a run that is refused is never reported as pending
     private async ValueTask<RunRerunResult> DecideAsync(string repository, long id, CancellationToken cancellationToken)
     {
-        WorkflowRunResponse response = await RunReader.ReadRunOrJobRunAsync(
+        ResolvedRun resolved = await RunReader.ReadRunOrJobRunAsync(
             restClient: this._restClient,
             repository: repository,
             id: id,
             cancellationToken: cancellationToken
         );
 
-        // The id asked for may be a job's, so the rules and the result are about the run that owns it
+        // The id asked for may be a job's, so the rules and the result are about the run that owns it, judged and
+        // rerun exactly as if the run's own id had been given
+        RunRerunResult result = await this.JudgeAsync(
+            repository: repository,
+            response: resolved.Run,
+            cancellationToken: cancellationToken
+        );
+
+        return Report(result: result, resolved: resolved);
+    }
+
+    private static RunRerunResult Report(RunRerunResult result, ResolvedRun resolved)
+    {
+        return resolved.Job is { } job
+            ? result with
+            {
+                Message = $"{result.Message} (the id {job} is a job of the run {result.Run})",
+                ResolvedFrom = resolved.From,
+            }
+            : result with
+            {
+                ResolvedFrom = resolved.From,
+            };
+    }
+
+    // Every rule is checked before the status, so a run that is refused is never reported as pending. The result's
+    // ResolvedFrom is left for Report to fill in
+    private async ValueTask<RunRerunResult> JudgeAsync(
+        string repository,
+        WorkflowRunResponse response,
+        CancellationToken cancellationToken
+    )
+    {
         long run = response.Id!.Value;
 
         string defaultBranch = await this.ReadDefaultBranchAsync(
@@ -428,7 +460,14 @@ public sealed class RunRerunService : IRunRerunService
         }
 
         // The attempt is not read back, because GitHub can lag behind the write
-        return new(Outcome: RunRerunOutcome.Success, Message: message, Run: run, Attempt: attempt, Rule: null);
+        return new(
+            Outcome: RunRerunOutcome.Success,
+            Message: message,
+            Run: run,
+            Attempt: attempt,
+            Rule: null,
+            ResolvedFrom: null
+        );
     }
 
     private static RunRerunResult Pending(long run)
@@ -438,7 +477,8 @@ public sealed class RunRerunService : IRunRerunService
             Message: $"the run {run} has not completed, and can be rerun once it has",
             Run: run,
             Attempt: null,
-            Rule: null
+            Rule: null,
+            ResolvedFrom: null
         );
     }
 
@@ -449,7 +489,8 @@ public sealed class RunRerunService : IRunRerunService
             Message: "rerun refused: " + rule,
             Run: run,
             Attempt: null,
-            Rule: rule
+            Rule: rule,
+            ResolvedFrom: null
         );
     }
 

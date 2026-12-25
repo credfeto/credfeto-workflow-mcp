@@ -169,7 +169,8 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
                 Message: "the run 5 has not completed, and can be rerun once it has",
                 Run: 5,
                 Attempt: null,
-                Rule: null
+                Rule: null,
+                ResolvedFrom: RunIdKind.Run
             ),
             actual: result
         );
@@ -228,7 +229,8 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
                 Message: "Rerunning all jobs of run 5 (attempt 3): required check lint never ran",
                 Run: 5,
                 Attempt: 3,
-                Rule: null
+                Rule: null,
+                ResolvedFrom: RunIdKind.Run
             ),
             actual: result
         );
@@ -533,7 +535,8 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
                 Message: "the run 5 was not found in " + REPOSITORY,
                 Run: 5,
                 Attempt: null,
-                Rule: null
+                Rule: null,
+                ResolvedFrom: null
             ),
             actual: result
         );
@@ -561,10 +564,11 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
         Assert.Equal(
             expected: new RunRerunResult(
                 Outcome: RunRerunOutcome.Success,
-                Message: "Rerunning failed jobs of run 5 (attempt 3)",
+                Message: "Rerunning failed jobs of run 5 (attempt 3) (the id 20 is a job of the run 5)",
                 Run: 5,
                 Attempt: 3,
-                Rule: null
+                Rule: null,
+                ResolvedFrom: RunIdKind.Job
             ),
             actual: result
         );
@@ -601,10 +605,11 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
         Assert.Equal(
             expected: new RunRerunResult(
                 Outcome: RunRerunOutcome.Pending,
-                Message: "the run 5 has not completed, and can be rerun once it has",
+                Message: "the run 5 has not completed, and can be rerun once it has (the id 20 is a job of the run 5)",
                 Run: 5,
                 Attempt: null,
-                Rule: null
+                Rule: null,
+                ResolvedFrom: RunIdKind.Job
             ),
             actual: result
         );
@@ -790,7 +795,8 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
                 Message: "Rerunning failed jobs of run 5 (attempt " + Number(next) + ")",
                 Run: 5,
                 Attempt: next,
-                Rule: null
+                Rule: null,
+                ResolvedFrom: RunIdKind.Run
             ),
             actual: result
         );
@@ -891,7 +897,8 @@ public sealed class RunRerunServiceTests : GitHubClientTestBase
                 Message: "rerun refused: " + rule,
                 Run: 5,
                 Attempt: null,
-                Rule: rule
+                Rule: rule,
+                ResolvedFrom: RunIdKind.Run
             ),
             actual: result
         );

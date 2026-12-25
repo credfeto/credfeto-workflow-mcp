@@ -32,12 +32,13 @@ public sealed class RunViewService : IRunViewService
     {
         try
         {
-            WorkflowRunResponse response = await RunReader.ReadRunOrJobRunAsync(
+            ResolvedRun resolved = await RunReader.ReadRunOrJobRunAsync(
                 restClient: this._restClient,
                 repository: repository,
                 id: run,
                 cancellationToken: cancellationToken
             );
+            WorkflowRunResponse response = resolved.Run;
 
             IReadOnlyList<WorkflowJobResponse> jobs = await RunReader.ReadJobsAsync(
                 restClient: this._restClient,
@@ -57,7 +58,8 @@ public sealed class RunViewService : IRunViewService
                 Event: RunText.Field(response.Event),
                 Attempt: response.RunAttempt!.Value,
                 CreatedAt: RunText.Timestamp(response.CreatedAt),
-                Jobs: [.. jobs.Select(Project)]
+                Jobs: [.. jobs.Select(Project)],
+                ResolvedFrom: resolved.From
             );
         }
         catch (RepositoryNotFoundException exception)
