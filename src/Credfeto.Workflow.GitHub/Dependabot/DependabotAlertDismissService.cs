@@ -205,26 +205,23 @@ public sealed class DependabotAlertDismissService : IDependabotAlertDismissServi
         string? validPackage
     )
     {
-        if (validPackage is null)
+        return (validPackage, alert.Dependency?.Package?.Name) switch
         {
-            return null;
-        }
+            (null, _) => null,
+            (_, null) => Mismatch(
+                number: number,
+                message: "GitHub did not name the package of the alert, so it was not dismissed"
+            ),
+            ({ } wanted, { } name) when StringComparer.OrdinalIgnoreCase.Equals(x: name, y: wanted) => null,
+            (_, { } name) => Mismatch(
+                number: number,
+                message: $"the alert is for the package {name}, so it was not dismissed"
+            ),
+        };
+    }
 
-        if (alert.Dependency?.Package?.Name is not { } name)
-        {
-            return new(
-                Number: number,
-                Outcome: DependabotAlertDismissOutcome.PackageMismatch,
-                Message: "GitHub did not name the package of the alert, so it was not dismissed"
-            );
-        }
-
-        return StringComparer.OrdinalIgnoreCase.Equals(x: name, y: validPackage)
-            ? null
-            : new(
-                Number: number,
-                Outcome: DependabotAlertDismissOutcome.PackageMismatch,
-                Message: $"the alert is for the package {name}, so it was not dismissed"
-            );
+    private static DependabotAlertDismissEntry Mismatch(int number, string message)
+    {
+        return new(Number: number, Outcome: DependabotAlertDismissOutcome.PackageMismatch, Message: message);
     }
 }
