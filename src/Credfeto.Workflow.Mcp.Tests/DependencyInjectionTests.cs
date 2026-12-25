@@ -480,6 +480,39 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void RepoDependabotAlertDismissTakesRepoAlertsReasonCommentAndOptionalPackage()
+    {
+        JsonElement schema = this.GetTool("repo_dependabot_alert_dismiss").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["alerts", "comment", "package", "reason", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["alerts", "comment", "reason", "repo"], actual: RequiredNames(schema));
+        Assert.Contains(
+            expectedSubstring: "\"array\"",
+            actualString: schema.GetProperty("properties").GetProperty("alerts").GetProperty("type").GetRawText(),
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void RepoDependabotAlertDismissIsANonIdempotentDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("repo_dependabot_alert_dismiss");
+
+        Assert.False(
+            tool.ProtocolTool.Annotations?.ReadOnlyHint,
+            userMessage: "repo_dependabot_alert_dismiss writes the alerts"
+        );
+        Assert.True(
+            tool.ProtocolTool.Annotations?.DestructiveHint,
+            userMessage: "repo_dependabot_alert_dismiss is destructive"
+        );
+        Assert.False(
+            tool.ProtocolTool.Annotations?.IdempotentHint,
+            userMessage: "repo_dependabot_alert_dismiss is not idempotent"
+        );
+    }
+
+    [Fact]
     public void RepoAdvisoriesTakesRepo()
     {
         JsonElement schema = this.GetTool("repo_advisories").ProtocolTool.InputSchema;
@@ -1337,6 +1370,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IAuthStatusService>()
             .AddMockedService<IWorkflowListService>()
             .AddMockedService<IDependabotAlertsService>()
+            .AddMockedService<IDependabotAlertDismissService>()
             .AddMockedService<ISecurityAdvisoriesService>()
             .AddMockedService<IAdvisoryViewService>()
             .AddMockedService<IImageDigestService>()

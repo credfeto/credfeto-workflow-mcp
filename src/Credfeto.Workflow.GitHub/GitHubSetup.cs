@@ -147,7 +147,7 @@ public static class GitHubSetup
             .AddSingleton<IRepositoryListService, RepositoryListService>()
             .AddSingleton<IWorkflowListService, WorkflowListService>()
             .AddSingleton<IWorkflowRunService, WorkflowRunService>()
-            .AddSingleton<IDependabotAlertsService, DependabotAlertsService>()
+            .AddDependabotServices()
             .AddRunServices()
             .AddPullRequestServices()
             .AddSingleton<IBodyCheckService, BodyCheckService>()
@@ -225,6 +225,13 @@ public static class GitHubSetup
             .AddSingleton<IWorkflowBoardResolver, WorkflowBoardResolver>()
             .AddSingleton<IWorkflowBoardReader, WorkflowBoardReader>()
             .AddSingleton<IWorkflowStatusHistoryReader, WorkflowStatusHistoryReader>();
+    }
+
+    private static IServiceCollection AddDependabotServices(this IServiceCollection services)
+    {
+        return services
+            .AddSingleton<IDependabotAlertsService, DependabotAlertsService>()
+            .AddSingleton<IDependabotAlertDismissService, DependabotAlertDismissService>();
     }
 
     private static IServiceCollection AddRunServices(this IServiceCollection services)
