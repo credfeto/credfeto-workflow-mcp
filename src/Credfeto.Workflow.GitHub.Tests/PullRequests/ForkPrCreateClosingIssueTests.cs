@@ -62,12 +62,13 @@ public sealed class ForkPrCreateClosingIssueTests : ForkPrCreateServiceTestBase
         this.OpenPullRequests(ForkEntry());
         this.ClosingPullRequests(Closing(ForkEntry(), Issue));
         this.BoardStatus(state: BoardItemState.STATE, name: WorkflowStates.AI_REVIEW);
-        using RecordingHttpMessageHandler upstream = new(ForkCreateFlow);
+        using RecordingHttpMessageHandler upstream = new(ForkAdoptFlow);
 
         PrCreateResponse response = await this.ForkCreateAsync(upstream: upstream, body: CLOSING_BODY);
 
         Assert.Equal(expected: new Uri(PR_URL), actual: response.Url);
         Assert.False(condition: response.Created, userMessage: "The existing pull request should be returned");
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
         await this.DidNotListClosingIssuesAsync();
     }
 

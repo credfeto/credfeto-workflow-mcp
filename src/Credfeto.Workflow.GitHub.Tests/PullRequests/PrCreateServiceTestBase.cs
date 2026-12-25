@@ -26,6 +26,7 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
     protected const string BODY = "## Summary\n\nCreate a pull request.";
     protected const string PR_URL = "https://github.com/credfeto/credfeto-workflow-mcp/pull/93";
     protected const int PR = 93;
+    protected const string PR_NODE_ID = "PR_kwDO93";
     protected const string FIELD_ID = "PVTSSF_1";
     protected const string FIELD_NAME = "Status";
     protected const string OPTION_ID = "OPT_1";
@@ -39,6 +40,12 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
     );
 
     protected static readonly Uri PullsUri = new(GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/pulls");
+
+    protected static readonly Uri PullRequestUri = new(
+        GitHubServices.ApiBaseUrl + "repos/" + REPOSITORY + "/pulls/" + PR.ToString(CultureInfo.InvariantCulture)
+    );
+
+    protected static readonly Uri GraphQlUri = new(GitHubServices.ApiBaseUrl + "graphql");
 
     protected PrCreateServiceTestBase()
     {
@@ -82,6 +89,57 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
     protected IBoardFallbackWriter BoardFallbackWriter { get; }
 
     protected IPullRequestListService PullRequestList { get; }
+
+    protected SteppingTimeProvider Clock { get; } = new();
+
+    // The REST and GraphQL clients share one upstream, so the requests of both are recorded in the order they were made
+    private protected GitHubRestClient RestClient(RecordingHttpMessageHandler upstream)
+    {
+        return new(
+            httpClientFactory: MockHttpClientFactoryCreateClient(upstream),
+            options: GitHubOptionsWith(),
+            logger: this.GetTypedLogger<GitHubRestClient>()
+        );
+    }
+
+    private protected GitHubGraphQlClient GraphQlClient(RecordingHttpMessageHandler upstream)
+    {
+        return new(
+            httpClientFactory: MockHttpClientFactoryCreateClient(upstream),
+            options: GitHubOptionsWith(),
+            logger: this.GetTypedLogger<GitHubGraphQlClient>()
+        );
+    }
+
+    protected static HttpResponseMessage UpdatedPullRequest(bool draft, string? nodeId = PR_NODE_ID)
+    {
+        string node = nodeId is null ? "null" : "\"" + nodeId + "\"";
+
+        return Responses.Json(
+            "{\"number\":"
+                + PR.ToString(CultureInfo.InvariantCulture)
+                + ",\"node_id\":"
+                + node
+                + ",\"draft\":"
+                + (draft ? "true" : "false")
+                + "}"
+        );
+    }
+
+    protected static HttpResponseMessage ConvertedToDraft()
+    {
+        return Responses.Json("{\"data\":{\"convertPullRequestToDraft\":{\"pullRequest\":{\"isDraft\":true}}}}");
+    }
+
+    // An open pull request that is already a draft is only updated
+    protected static HttpResponseMessage AdoptDraftFlow(int index)
+    {
+        return index switch
+        {
+            0 => UpdatedPullRequest(draft: true),
+            _ => Unexpected(index),
+        };
+    }
 
     protected static HttpResponseMessage Unexpected(int index)
     {
@@ -200,21 +258,17 @@ public abstract class PrCreateServiceTestBase : GitHubClientTestBase
         string body = BODY
     )
     {
-        GitHubRestClient rest = new(
-            httpClientFactory: MockHttpClientFactoryCreateClient(upstream),
-            options: GitHubOptionsWith(),
-            logger: this.GetTypedLogger<GitHubRestClient>()
-        );
-
         PrCreateService service = new(
-            restClient: rest,
+            restClient: this.RestClient(upstream),
+            graphQlClient: this.GraphQlClient(upstream),
             leakChecker: this.LeakChecker,
             boardResolver: this.BoardResolver,
             statusResolver: this.StatusResolver,
             boardReader: this.BoardReader,
             boardWriter: this.BoardWriter,
             boardFallbackWriter: this.BoardFallbackWriter,
-            pullRequestList: this.PullRequestList
+            pullRequestList: this.PullRequestList,
+            timeProvider: this.Clock
         );
 
         return service

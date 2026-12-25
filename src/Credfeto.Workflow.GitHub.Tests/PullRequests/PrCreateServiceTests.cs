@@ -17,7 +17,12 @@ namespace Credfeto.Workflow.GitHub.Tests.PullRequests;
 public sealed class PrCreateServiceTests : PrCreateServiceTestBase
 {
     private const string EXISTING_NOTE =
-        "an open pull request already exists for the --head (base main); its title and body were not changed";
+        "an open pull request already exists for the --head (base main), so it was adopted: its title and body were updated";
+
+    private const string CONVERTED_NOTE = EXISTING_NOTE + " and it was converted to a draft";
+
+    private const string UPDATE_BODY =
+        "{\"title\":\"feat(mcp): add pr create\",\"body\":\"## Summary\\n\\nCreate a pull request.\"}";
 
     [Fact]
     public async Task ANewPullRequestIsCreatedAsADraftAndPutOnTheBoardAsync()
@@ -183,18 +188,21 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
     }
 
     [Fact]
-    public async Task AnExistingPullRequestIsReturnedWithoutAnyRequestAsync()
+    public async Task AnExistingDraftPullRequestIsAdoptedWithOnlyAnUpdateAsync()
     {
         this.OpenPullRequests(Entry());
         this.BoardStatus(state: BoardItemState.STATE, name: WorkflowStates.AI_REVIEW);
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
+        using RecordingHttpMessageHandler upstream = new(AdoptDraftFlow);
 
         PrCreateResponse response = await this.CreateAsync(upstream: upstream);
 
         Assert.Equal(expected: new Uri(PR_URL), actual: response.Url);
         Assert.False(condition: response.Created, userMessage: "The existing pull request should be returned");
         Assert.Equal(expected: EXISTING_NOTE, actual: response.Note);
-        Assert.Empty(upstream.Requests);
+        RecordedRequest update = Assert.Single(upstream.Requests);
+        Assert.Equal(expected: HttpMethod.Patch, actual: update.Method);
+        Assert.Equal(expected: PullRequestUri, actual: update.RequestUri);
+        Assert.Equal(expected: UPDATE_BODY, actual: update.Body);
         await this
             .PullRequestList.Received(1)
             .ListAsync(
@@ -274,7 +282,7 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
     {
         this.OpenPullRequests(Entry());
         this.BoardStatus(state: state, name: name);
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
+        using RecordingHttpMessageHandler upstream = new(AdoptDraftFlow);
 
         PrCreateResponse response = await this.CreateAsync(upstream: upstream);
 
@@ -292,7 +300,7 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
     {
         this.OpenPullRequests(Entry());
         this.BoardStatus(state: BoardItemState.STATE, name: name);
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
+        using RecordingHttpMessageHandler upstream = new(AdoptDraftFlow);
 
         PrCreateResponse response = await this.CreateAsync(upstream: upstream);
 
@@ -305,7 +313,7 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
     {
         this.OpenPullRequests(Entry());
         this.BoardStatus(state: BoardItemState.STATE, name: "Parked");
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
+        using RecordingHttpMessageHandler upstream = new(AdoptDraftFlow);
 
         PrCreateBoardWriteException exception = await Assert.ThrowsAsync<PrCreateBoardWriteException>(() =>
             this.CreateAsync(upstream: upstream)
@@ -334,7 +342,7 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
                 cancellationToken: Arg.Any<CancellationToken>()
             )
             .ThrowsAsync(new HttpRequestException("boom"));
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
+        using RecordingHttpMessageHandler upstream = new(AdoptDraftFlow);
 
         PrCreateBoardWriteException exception = await Assert.ThrowsAsync<PrCreateBoardWriteException>(() =>
             this.CreateAsync(upstream: upstream)
@@ -354,7 +362,7 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
         this.OpenPullRequests(Entry());
         this.BoardStatus(state: BoardItemState.NOT_ON_BOARD, name: null);
         this.BoardWriteThrows(new HttpRequestException("boom"));
-        using RecordingHttpMessageHandler upstream = new(Unexpected);
+        using RecordingHttpMessageHandler upstream = new(AdoptDraftFlow);
 
         PrCreateBoardWriteException exception = await Assert.ThrowsAsync<PrCreateBoardWriteException>(() =>
             this.CreateAsync(upstream: upstream)
@@ -376,9 +384,139 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
             this.CreateAsync(upstream: upstream)
         );
 
-        Assert.Equal(expected: "could not create the pull request in " + REPOSITORY, actual: exception.Message);
+        Assert.Equal(
+            expected: "could not create the pull request in "
+                + REPOSITORY
+                + " (GitHub answered with status 422: Validation Failed)",
+            actual: exception.Message
+        );
         Assert.NotNull(exception.InnerException);
+        Assert.Equal(expected: [TimeSpan.FromSeconds(2)], actual: this.Clock.Delays);
         await this.DidNotWriteTheBoardAsync();
+    }
+
+    [Fact]
+    public async Task AFailedCreateNamesEveryReasonGitHubGaveOnOneLineAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            FailedCreateFlow(
+                index: index,
+                json: "{\"message\":\"Validation Failed\",\"errors\":[{\"resource\":\"PullRequest\",\"code\":\"custom\",\"message\":\"A pull request already\\nexists\\u0007here.\"},\"No commits between main and the head\",{\"code\":\"missing\"}]}"
+            )
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not create the pull request in "
+                + REPOSITORY
+                + " (GitHub answered with status 422: Validation Failed; A pull request already exists here.; No commits between main and the head)",
+            actual: exception.Message
+        );
+    }
+
+    [Fact]
+    public async Task AFailedCreateWithoutAReasonNamesOnlyTheStatusAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            FailedCreateFlow(index: index, json: "{\"message\":\" \",\"errors\":[]}")
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not create the pull request in " + REPOSITORY + " (GitHub answered with status 422)",
+            actual: exception.Message
+        );
+    }
+
+    [Fact]
+    public async Task AFailedCreateLeavesOutAReasonTheLeakChecksRefuseAsync()
+    {
+        this.LeakChecker.CheckValue(subject: LeakSubject.TEXT, value: "Validation Failed")
+            .Returns(new LeakRefusal(Subject: LeakSubject.TEXT, Rule: LeakRule.TOKEN, LineNumber: 1));
+        using RecordingHttpMessageHandler upstream = new(FailedCreateFlow);
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not create the pull request in " + REPOSITORY + " (GitHub answered with status 422)",
+            actual: exception.Message
+        );
+    }
+
+    [Fact]
+    public async Task AFailedCreateCutsALongReasonAsync()
+    {
+        string reason = new string('a', 499) + "\ud83d\ude00" + new string('b', 10);
+        using RecordingHttpMessageHandler upstream = new(index =>
+            FailedCreateFlow(index: index, json: "{\"message\":\"" + reason + "\"}")
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not create the pull request in "
+                + REPOSITORY
+                + " (GitHub answered with status 422: "
+                + new string('a', 499)
+                + ")",
+            actual: exception.Message
+        );
+    }
+
+    [Fact]
+    public async Task AFailedCreateKeepsAReasonAtTheLengthLimitWholeAsync()
+    {
+        string reason = new('a', 500);
+        using RecordingHttpMessageHandler upstream = new(index =>
+            FailedCreateFlow(index: index, json: "{\"message\":\"" + reason + "b\"}")
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not create the pull request in "
+                + REPOSITORY
+                + " (GitHub answered with status 422: "
+                + reason
+                + ")",
+            actual: exception.Message
+        );
+    }
+
+    [Fact]
+    public async Task AFailedCreateWithoutAStatusNamesTheFailureAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index switch
+            {
+                0 => BranchFound(),
+                1 => Responses.Json("not json"),
+                _ => Unexpected(index),
+            }
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not create the pull request in "
+                + REPOSITORY
+                + " (the answer from GitHub could not be read)",
+            actual: exception.Message
+        );
     }
 
     [Fact]
@@ -402,7 +540,23 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
             this.CreateAsync(upstream: upstream)
         );
 
-        Assert.Equal(expected: "could not create the pull request in " + REPOSITORY, actual: exception.Message);
+        Assert.Equal(
+            expected: "could not create the pull request in "
+                + REPOSITORY
+                + " (GitHub answered with status 422: Validation Failed)",
+            actual: exception.Message
+        );
+        Assert.Equal(expected: [TimeSpan.FromSeconds(2)], actual: this.Clock.Delays);
+        await this
+            .PullRequestList.Received(3)
+            .ListAsync(
+                repository: REPOSITORY,
+                issue: null,
+                head: HEAD,
+                labels: null,
+                closingIssues: false,
+                cancellationToken: Arg.Any<CancellationToken>()
+            );
     }
 
     [Fact]
@@ -421,14 +575,170 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
                 new PullRequestListResponse(Repository: REPOSITORY, PullRequests: [Entry()])
             );
         this.BoardStatus(state: BoardItemState.NOT_ON_BOARD, name: null);
-        using RecordingHttpMessageHandler upstream = new(FailedCreateFlow);
+        using RecordingHttpMessageHandler upstream = new(FailedCreateThenAdoptFlow);
 
         PrCreateResponse response = await this.CreateAsync(upstream: upstream);
 
         Assert.Equal(expected: new Uri(PR_URL), actual: response.Url);
         Assert.False(condition: response.Created, userMessage: "The existing pull request should be returned");
         Assert.Equal(expected: EXISTING_NOTE, actual: response.Note);
+        Assert.Equal(expected: HttpMethod.Patch, actual: upstream.Requests[2].Method);
+        Assert.Equal(expected: PullRequestUri, actual: upstream.Requests[2].RequestUri);
+        Assert.Empty(this.Clock.Delays);
         await this.ReceivedBoardWriteAsync();
+    }
+
+    [Fact]
+    public async Task AFailedCreateWhosePullRequestIsListedOnlyAfterThePauseAdoptsItAsync()
+    {
+        this.PullRequestList.ListAsync(
+                repository: Arg.Any<string>(),
+                issue: Arg.Any<int?>(),
+                head: Arg.Any<string?>(),
+                labels: Arg.Any<IReadOnlyList<string>?>(),
+                closingIssues: Arg.Any<bool>(),
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new PullRequestListResponse(Repository: REPOSITORY, PullRequests: []),
+                new PullRequestListResponse(Repository: REPOSITORY, PullRequests: []),
+                new PullRequestListResponse(Repository: REPOSITORY, PullRequests: [Entry()])
+            );
+        this.BoardStatus(state: BoardItemState.NOT_ON_BOARD, name: null);
+        using RecordingHttpMessageHandler upstream = new(FailedCreateThenAdoptFlow);
+
+        PrCreateResponse response = await this.CreateAsync(upstream: upstream);
+
+        Assert.Equal(expected: new Uri(PR_URL), actual: response.Url);
+        Assert.False(condition: response.Created, userMessage: "The existing pull request should be returned");
+        Assert.Equal(expected: EXISTING_NOTE, actual: response.Note);
+        Assert.Equal(expected: [TimeSpan.FromSeconds(2)], actual: this.Clock.Delays);
+        Assert.Equal(expected: 3, actual: upstream.Requests.Count);
+        await this.ReceivedBoardWriteAsync();
+    }
+
+    [Fact]
+    public async Task AnExistingPullRequestThatIsReadyIsUpdatedConvertedToADraftAndPutOnTheBoardAsync()
+    {
+        this.OpenPullRequests(Entry());
+        this.BoardStatus(state: BoardItemState.NOT_ON_BOARD, name: null);
+        using RecordingHttpMessageHandler upstream = new(AdoptReadyFlow);
+
+        PrCreateResponse response = await this.CreateAsync(upstream: upstream);
+
+        Assert.Equal(expected: new Uri(PR_URL), actual: response.Url);
+        Assert.False(condition: response.Created, userMessage: "The existing pull request should be returned");
+        Assert.Equal(expected: CONVERTED_NOTE, actual: response.Note);
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
+        Assert.Equal(expected: HttpMethod.Patch, actual: upstream.Requests[0].Method);
+        Assert.Equal(expected: PullRequestUri, actual: upstream.Requests[0].RequestUri);
+        Assert.Equal(expected: UPDATE_BODY, actual: upstream.Requests[0].Body);
+        Assert.Equal(expected: HttpMethod.Post, actual: upstream.Requests[1].Method);
+        Assert.Equal(expected: GraphQlUri, actual: upstream.Requests[1].RequestUri);
+        Assert.Contains(
+            expectedSubstring: "convertPullRequestToDraft",
+            actualString: upstream.Requests[1].Body,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Contains(
+            expectedSubstring: "\"" + PR_NODE_ID + "\"",
+            actualString: upstream.Requests[1].Body,
+            comparisonType: StringComparison.Ordinal
+        );
+        await this.ReceivedBoardWriteAsync();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task AnExistingReadyPullRequestUpdatedWithoutANodeIdIsReportedAsync(string? nodeId)
+    {
+        this.OpenPullRequests(Entry());
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index == 0 ? UpdatedPullRequest(draft: false, nodeId: nodeId) : Unexpected(index)
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not convert the open pull request for the --head to a draft (the answer from GitHub could not be read); its title and body were already updated: "
+                + PR_URL,
+            actual: exception.Message
+        );
+        Assert.Single(upstream.Requests);
+        await this.DidNotWriteTheBoardAsync();
+    }
+
+    [Fact]
+    public async Task AnExistingPullRequestGitHubDoesNotConfirmAsADraftIsReportedAsync()
+    {
+        this.OpenPullRequests(Entry());
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index switch
+            {
+                0 => UpdatedPullRequest(draft: false),
+                1 => Responses.Json("{\"data\":{\"convertPullRequestToDraft\":{\"pullRequest\":{\"isDraft\":false}}}}"),
+                _ => Unexpected(index),
+            }
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not convert the open pull request for the --head to a draft (the answer from GitHub could not be read); its title and body were already updated: "
+                + PR_URL,
+            actual: exception.Message
+        );
+        await this.DidNotWriteTheBoardAsync();
+    }
+
+    [Fact]
+    public async Task AFailedUpdateOfAnExistingPullRequestIsReportedAsync()
+    {
+        this.OpenPullRequests(Entry());
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index == 0
+                ? Responses.StatusWithJson(
+                    statusCode: HttpStatusCode.UnprocessableEntity,
+                    json: "{\"message\":\"Validation Failed\"}"
+                )
+                : Unexpected(index)
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not update the title and body of the open pull request for the --head (GitHub answered with status 422): "
+                + PR_URL,
+            actual: exception.Message
+        );
+        Assert.Single(upstream.Requests);
+        await this.DidNotWriteTheBoardAsync();
+    }
+
+    [Fact]
+    public async Task AnUpdateThatReturnsAnotherPullRequestIsReportedAsync()
+    {
+        this.OpenPullRequests(Entry());
+        using RecordingHttpMessageHandler upstream = new(index =>
+            index == 0 ? Responses.Json("{\"number\":94,\"node_id\":\"PR_1\",\"draft\":true}") : Unexpected(index)
+        );
+
+        PrCreateFailedException exception = await Assert.ThrowsAsync<PrCreateFailedException>(() =>
+            this.CreateAsync(upstream: upstream)
+        );
+
+        Assert.Equal(
+            expected: "could not update the title and body of the open pull request for the --head (the answer from GitHub could not be read): "
+                + PR_URL,
+            actual: exception.Message
+        );
     }
 
     [Fact]
@@ -493,12 +803,40 @@ public sealed class PrCreateServiceTests : PrCreateServiceTestBase
     // The head check passes, then every create attempt is rejected
     private static HttpResponseMessage FailedCreateFlow(int index)
     {
+        return FailedCreateFlow(index: index, json: "{\"message\":\"Validation Failed\"}");
+    }
+
+    private static HttpResponseMessage FailedCreateFlow(int index, string json)
+    {
         return index == 0
             ? BranchFound()
-            : Responses.StatusWithJson(
+            : Responses.StatusWithJson(statusCode: HttpStatusCode.UnprocessableEntity, json: json);
+    }
+
+    // The open pull request is not a draft, so the update is followed by the conversion
+    private static HttpResponseMessage AdoptReadyFlow(int index)
+    {
+        return index switch
+        {
+            0 => UpdatedPullRequest(draft: false),
+            1 => ConvertedToDraft(),
+            _ => Unexpected(index),
+        };
+    }
+
+    // The head check passes, the create is rejected, then the pull request the recovery finds is adopted
+    private static HttpResponseMessage FailedCreateThenAdoptFlow(int index)
+    {
+        return index switch
+        {
+            0 => BranchFound(),
+            1 => Responses.StatusWithJson(
                 statusCode: HttpStatusCode.UnprocessableEntity,
                 json: "{\"message\":\"Validation Failed\"}"
-            );
+            ),
+            2 => UpdatedPullRequest(draft: true),
+            _ => Unexpected(index),
+        };
     }
 
     private void BoardWriteThrows(Exception exception)

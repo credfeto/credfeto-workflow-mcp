@@ -49,27 +49,39 @@ internal sealed partial class PullRequestOpener
 
     private const string CREATED_SUFFIX = "the pull request was already created";
 
+    // GitHub can take a moment to list a pull request a failed create opened, so the lookup is tried once more after
+    // this long before the failure is reported
+    private static readonly TimeSpan RecoveryDelay = TimeSpan.FromSeconds(2);
+
+    // GitHub's reason is passed on to help the caller fix the request, not as a full error document
+    private const int MAX_UPSTREAM_REASON_LENGTH = 500;
+
     private readonly IBoardFallbackWriter _boardFallbackWriter;
     private readonly IBoardWriter _boardWriter;
     private readonly IWorkflowBoardReader _boardReader;
     private readonly IWorkflowBoardResolver _boardResolver;
+    private readonly IGitHubGraphQlClient _graphQlClient;
     private readonly ILeakChecker _leakChecker;
     private readonly IPullRequestListService _pullRequestList;
     private readonly IGitHubRestClient _restClient;
     private readonly IWorkflowStatusResolver _statusResolver;
+    private readonly TimeProvider _timeProvider;
 
     public PullRequestOpener(
         IGitHubRestClient restClient,
+        IGitHubGraphQlClient graphQlClient,
         ILeakChecker leakChecker,
         IWorkflowBoardResolver boardResolver,
         IWorkflowStatusResolver statusResolver,
         IWorkflowBoardReader boardReader,
         IBoardWriter boardWriter,
         IBoardFallbackWriter boardFallbackWriter,
-        IPullRequestListService pullRequestList
+        IPullRequestListService pullRequestList,
+        TimeProvider timeProvider
     )
     {
         this._restClient = restClient;
+        this._graphQlClient = graphQlClient;
         this._leakChecker = leakChecker;
         this._boardResolver = boardResolver;
         this._statusResolver = statusResolver;
@@ -77,6 +89,7 @@ internal sealed partial class PullRequestOpener
         this._boardWriter = boardWriter;
         this._boardFallbackWriter = boardFallbackWriter;
         this._pullRequestList = pullRequestList;
+        this._timeProvider = timeProvider;
     }
 
     public static string ValidBase(string head, string baseBranch)
@@ -124,7 +137,8 @@ internal sealed partial class PullRequestOpener
             cancellationToken: cancellationToken
         );
 
-        // An open pull request for the head is reused as it is, so its base is never resolved or compared
+        // An open pull request for the head is adopted: its title, body and draft state are made to match a new one,
+        // but its base is never resolved, compared or changed
         ExistingPullRequest? existing = await this.FindOpenAsync(
             pullRequest: pullRequest,
             cancellationToken: cancellationToken
@@ -465,6 +479,12 @@ internal sealed partial class PullRequestOpener
         CancellationToken cancellationToken
     )
     {
+        bool converted = await this.AdoptAsync(
+            pullRequest: pullRequest,
+            existing: existing,
+            cancellationToken: cancellationToken
+        );
+
         // The board token only ever adds a new item as Not Started, so a pull request already open is left where it is
         // when the caller's token cannot reach the board
         if (board is { } callerBoard)
@@ -477,11 +497,73 @@ internal sealed partial class PullRequestOpener
             );
         }
 
+        string draft = converted ? " and it was converted to a draft" : string.Empty;
+
         return new(
             Url: existing.Url,
             Created: false,
-            Note: $"an open pull request already exists for the --head (base {existing.Base}); its title and body were not changed"
+            Note: $"an open pull request already exists for the --head (base {existing.Base}), so it was adopted: its title and body were updated{draft}"
         );
+    }
+
+    // A pull request opened by someone else for the head, such as a bot, is made to match what a new one would be, so
+    // the caller's title and body replace its own and it becomes a draft. Returns whether it had to be converted
+    private async ValueTask<bool> AdoptAsync(
+        NewPullRequest pullRequest,
+        ExistingPullRequest existing,
+        CancellationToken cancellationToken
+    )
+    {
+        PullRequestUpdateResponse updated;
+
+        try
+        {
+            updated = await PullRequestWriter.UpdateAsync(
+                restClient: this._restClient,
+                repository: pullRequest.Repository,
+                number: existing.Number,
+                title: pullRequest.Title,
+                body: pullRequest.Body,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception) when (PullRequestWriteSteps.IsWriteFailure(exception))
+        {
+            throw new PrCreateFailedException(
+                message: $"could not update the title and body of the open pull request for the --head ({PullRequestWriteSteps.Describe(exception)}): {existing.Url}",
+                innerException: exception
+            );
+        }
+
+        if (updated.Draft is true)
+        {
+            return false;
+        }
+
+        try
+        {
+            await PullRequestWriter.ConvertToDraftAsync(
+                graphQlClient: this._graphQlClient,
+                pullRequestNodeId: ValidNodeId(updated.NodeId),
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception) when (PullRequestWriteSteps.IsWriteFailure(exception))
+        {
+            throw new PrCreateFailedException(
+                message: $"could not convert the open pull request for the --head to a draft ({PullRequestWriteSteps.Describe(exception)}); its title and body were already updated: {existing.Url}",
+                innerException: exception
+            );
+        }
+
+        return true;
+    }
+
+    private static string ValidNodeId(string? nodeId)
+    {
+        return string.IsNullOrEmpty(nodeId)
+            ? throw new GitHubInvalidResponseException("GitHub returned the updated pull request without a node id")
+            : nodeId;
     }
 
     // An existing pull request is only moved forward to Development, never back from a later review state
@@ -678,7 +760,7 @@ internal sealed partial class PullRequestOpener
     }
 
     // A failed create may still have opened the pull request, or another caller may have opened one for the same head
-    // meanwhile, so the open pull requests are listed again before the failure is reported
+    // meanwhile, so the open pull requests are listed again, and once more after a pause, before the failure is reported
     private async ValueTask<PrCreateResponse> RecoverAsync(
         NewPullRequest pullRequest,
         CallerBoard? board,
@@ -686,24 +768,25 @@ internal sealed partial class PullRequestOpener
         CancellationToken cancellationToken
     )
     {
-        ExistingPullRequest? existing;
+        ExistingPullRequest? existing = await this.TryFindOpenAsync(
+            pullRequest: pullRequest,
+            cancellationToken: cancellationToken
+        );
 
-        try
+        if (existing is null)
         {
-            existing = await this.FindOpenAsync(pullRequest: pullRequest, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception) when (exception is PullRequestListFailedException or PrCreateFailedException)
-        {
-            existing = null;
+            await Task.Delay(
+                delay: RecoveryDelay,
+                timeProvider: this._timeProvider,
+                cancellationToken: cancellationToken
+            );
+
+            existing = await this.TryFindOpenAsync(pullRequest: pullRequest, cancellationToken: cancellationToken);
         }
 
         if (existing is not { } found)
         {
-            // The upstream detail stays in the inner exception for diagnostics; callers only see the fixed message
-            throw new PrCreateFailedException(
-                message: $"could not create the pull request in {pullRequest.Repository}",
-                innerException: failure
-            );
+            throw this.CreateFailure(repository: pullRequest.Repository, failure: failure);
         }
 
         return await this.ExistingAsync(
@@ -712,6 +795,78 @@ internal sealed partial class PullRequestOpener
             board: board,
             cancellationToken: cancellationToken
         );
+    }
+
+    // The create's own failure is the one reported, so a lookup that fails as well counts as finding nothing
+    private async ValueTask<ExistingPullRequest?> TryFindOpenAsync(
+        NewPullRequest pullRequest,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await this.FindOpenAsync(pullRequest: pullRequest, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception) when (exception is PullRequestListFailedException or PrCreateFailedException)
+        {
+            return null;
+        }
+    }
+
+    private PrCreateFailedException CreateFailure(string repository, Exception failure)
+    {
+        string status = GitHubHttpFailure.Describe(failure);
+        string detail = this.UpstreamReason(failure) is { } reason ? $"{status}: {reason}" : status;
+
+        return new(message: $"could not create the pull request in {repository} ({detail})", innerException: failure);
+    }
+
+    // GitHub's reason is upstream text that can name the head, which has only passed the usage checks, so it is put on
+    // one line, cut to a bounded length and left out altogether when the leak checks refuse it
+    private string? UpstreamReason(Exception failure)
+    {
+        if (failure is not HttpRequestException exception)
+        {
+            return null;
+        }
+
+        string?[] parts =
+        [
+            GitHubHttpFailure.UpstreamMessage(exception),
+            .. GitHubHttpFailure.UpstreamErrorMessages(exception),
+        ];
+
+        string reason = string.Join(
+            separator: "; ",
+            values: parts
+                .OfType<string>()
+                .Select(static part => UpstreamText.ReplaceLineBreaking(part).Trim())
+                .Where(static part => part.Length != 0)
+        );
+
+        if (reason.Length == 0)
+        {
+            return null;
+        }
+
+        string bounded = Bounded(reason);
+
+        return this._leakChecker.CheckValue(subject: LeakSubject.TEXT, value: bounded) is null ? bounded : null;
+    }
+
+    // A cut never splits a surrogate pair, which would leave text that is not valid UTF-8
+    private static string Bounded(string reason)
+    {
+        if (reason.Length <= MAX_UPSTREAM_REASON_LENGTH)
+        {
+            return reason;
+        }
+
+        int length = char.IsHighSurrogate(reason[MAX_UPSTREAM_REASON_LENGTH - 1])
+            ? MAX_UPSTREAM_REASON_LENGTH - 1
+            : MAX_UPSTREAM_REASON_LENGTH;
+
+        return reason[..length];
     }
 
     private static CreatedPullRequest Created(string url, string? nodeId)
