@@ -135,13 +135,16 @@ public sealed class PrExportService : IPrExportService
 
     private static PullRequestAutoMergeRequest? Project(PrExportAutoMergeRequestNode? node, string reference)
     {
-        return node is null
-            ? null
-            : new PullRequestAutoMergeRequest(
-                EnabledAt: Required(value: node.EnabledAt, reference: reference),
-                MergeMethod: Required(value: node.MergeMethod, reference: reference),
-                EnabledBy: EnabledBy(author: node.EnabledBy, reference: reference)
-            );
+        return node is null ? null : Build(node: node, reference: reference);
+    }
+
+    private static PullRequestAutoMergeRequest Build(PrExportAutoMergeRequestNode node, string reference)
+    {
+        string enabledAt = Required(value: node.EnabledAt, reference: reference);
+        string mergeMethod = Required(value: node.MergeMethod, reference: reference);
+        string enabledBy = EnabledBy(author: node.EnabledBy, reference: reference);
+
+        return new(EnabledAt: enabledAt, MergeMethod: mergeMethod, EnabledBy: enabledBy);
     }
 
     // A deleted account leaves no actor, which is reported as an empty author rather than refused; the names follow
