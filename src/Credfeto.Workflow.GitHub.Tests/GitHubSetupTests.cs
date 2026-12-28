@@ -415,6 +415,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void IssueExportServiceShouldBeRegistered()
+    {
+        this.RequireService<IIssueExportService>();
+    }
+
+    [Fact]
+    public void IssueExportServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IIssueExportService, IssueService>();
+    }
+
+    [Fact]
     public void IssuePlanStatusReaderShouldBeRegistered()
     {
         this.RequireService<IIssuePlanStatusReader>();
@@ -904,6 +916,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     public void PrStatusServiceShouldBeOfCorrectType()
     {
         this.RequireServiceInCollectionFor<IPrStatusService, PrStatusService>();
+    }
+
+    [Fact]
+    public void PrExportServiceShouldBeRegistered()
+    {
+        this.RequireService<IPrExportService>();
+    }
+
+    [Fact]
+    public void PrExportServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IPrExportService, PrExportService>();
     }
 
     [Fact]
