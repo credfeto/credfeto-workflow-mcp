@@ -108,6 +108,8 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IWorkflowStatusSetService>()
             .AddMockedService<IPrStatusService>()
             .AddMockedService<IPrReadyAtService>()
-            .AddMockedService<IPrAutoMergeAtService>();
+            .AddMockedService<IPrAutoMergeAtService>()
+            .AddMockedService<IPrExportService>()
+            .AddMockedService<IIssueExportService>();
     }
 }
