@@ -145,10 +145,11 @@ public sealed partial class IssueService : IIssueService, IIssueExportService
                     cancellationToken: cancellationToken
                 );
 
-                return new IssueExport(
-                    Issue: Project(reference: reference, response: response),
-                    Comments: new IssueCommentsProjector(reference).ProjectWhole(comments)
-                );
+                IssueViewResponse view = Project(reference: reference, response: response);
+                IssueCommentsProjector projector = new(reference);
+                IReadOnlyList<IssueViewComment> projected = projector.ProjectWhole(comments);
+
+                return new IssueExport(Issue: view, Comments: projected);
             },
             cancellationToken: cancellationToken
         );
