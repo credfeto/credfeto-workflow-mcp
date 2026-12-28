@@ -474,6 +474,36 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    [McpServerTool(Name = "pr_export", Title = "Pull request export", ReadOnly = true)]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Exports everything about a pull request in one call: every pr_view field (including the checks, commits, files, review requests, closing issues and body), every comment, review and review thread as pr_comments returns them with exactBodies, and the auto-merge request with its merge method, who enabled it and when (null when auto-merge is off), or fails rather than return a partial export"
+    )]
+    public static async Task<PullRequestExport> PrExportAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The pull request number")] int pr,
+        IPrExportService service,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await service.ExportAsync(repository: repo, pullRequest: pr, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception)
+            when (exception
+                    is PullRequestNotFoundException
+                        or PullRequestViewFailedException
+                        or PullRequestCommentsIncompleteException
+                        or ParameterValidationException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "closing_issue_labels", Title = "Closing issue labels", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
@@ -528,6 +558,36 @@ public sealed class WorkflowMcpTools
                 author: author,
                 cancellationToken: cancellationToken
             );
+        }
+        catch (Exception exception)
+            when (exception
+                    is IssueNotFoundException
+                        or IssueViewFailedException
+                        or IssueCommentsIncompleteException
+                        or ParameterValidationException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    [McpServerTool(Name = "issue_export", Title = "Issue export", ReadOnly = true)]
+    [InModes(ToolModes.All | ToolModes.Issues)]
+    [Description(
+        "Exports an issue or pull request conversation in one call: what issue_view returns plus every comment, oldest first, each with its author, author association, creation and last edit times and whole, unmodified body, or fails rather than return a partial list"
+    )]
+    public static async Task<IssueExport> IssueExportAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The issue or pull request number")] int issue,
+        IIssueExportService service,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await service.ExportAsync(repository: repo, issue: issue, cancellationToken: cancellationToken);
         }
         catch (Exception exception)
             when (exception
