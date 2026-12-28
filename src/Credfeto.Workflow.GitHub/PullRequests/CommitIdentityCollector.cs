@@ -42,16 +42,19 @@ internal sealed class CommitIdentityCollector
                 Authors:
                 [
                     .. authors.Select(author =>
-                        author is null
-                            ? throw PullRequestViewFailure.Incomplete(this._reference)
-                            : new CommitAuthorIdentity(
-                                Login: PullRequestViewText.Clean(author.User?.Login),
-                                Email: PullRequestViewText.Clean(author.Email),
-                                Name: PullRequestViewText.Clean(author.Name)
-                            )
+                        author is null ? throw PullRequestViewFailure.Incomplete(this._reference) : Identity(author)
                     ),
                 ]
             )
         );
+    }
+
+    private static CommitAuthorIdentity Identity(CommitIdentityAuthorNode author)
+    {
+        string login = PullRequestViewText.Clean(author.User?.Login);
+        string email = PullRequestViewText.Clean(author.Email);
+        string name = PullRequestViewText.Clean(author.Name);
+
+        return new(Login: login, Email: email, Name: name);
     }
 }
