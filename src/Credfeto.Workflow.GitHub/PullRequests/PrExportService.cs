@@ -60,8 +60,10 @@ public sealed class PrExportService : IPrExportService
             cancellationToken: cancellationToken
         );
 
+        string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
+
         PrExportAutoMergeRequestNode? node = await this.ReadAutoMergeAsync(
-            repository: GitHubNames.Repository(value: repository, parameterName: nameof(repository)),
+            repository: validRepository,
             pullRequest: pullRequest,
             reference: view.Pr,
             cancellationToken: cancellationToken
@@ -77,7 +79,9 @@ public sealed class PrExportService : IPrExportService
             throw PullRequestViewFailure.Incomplete(view.Pr);
         }
 
-        return new(View: view, Comments: comments, AutoMergeRequest: Project(node: node, reference: view.Pr));
+        PullRequestAutoMergeRequest? autoMergeRequest = Project(node: node, reference: view.Pr);
+
+        return new(View: view, Comments: comments, AutoMergeRequest: autoMergeRequest);
     }
 
     private async ValueTask<PrExportAutoMergeRequestNode?> ReadAutoMergeAsync(
@@ -89,16 +93,14 @@ public sealed class PrExportService : IPrExportService
     {
         // GitHubNames.Repository guarantees exactly one separator between a non-empty owner and name
         int separator = repository.IndexOf('/', StringComparison.Ordinal);
+        string owner = repository[..separator];
+        string name = repository[(separator + 1)..];
 
         try
         {
             PrExportAutoMergeQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: AUTO_MERGE_QUERY,
-                variables: new PrExportAutoMergeQueryVariables(
-                    Owner: repository[..separator],
-                    Name: repository[(separator + 1)..],
-                    Number: pullRequest
-                ),
+                variables: new PrExportAutoMergeQueryVariables(Owner: owner, Name: name, Number: pullRequest),
                 variablesTypeInfo: GitHubJsonContext.Default.PrExportAutoMergeQueryVariables,
                 dataTypeInfo: GitHubJsonContext.Default.PrExportAutoMergeQueryData,
                 cancellationToken: cancellationToken
@@ -133,27 +135,24 @@ public sealed class PrExportService : IPrExportService
 
     private static PullRequestAutoMergeRequest? Project(PrExportAutoMergeRequestNode? node, string reference)
     {
-        if (node is null)
-        {
-            return null;
-        }
-
-        return new(
-            EnabledAt: Required(value: node.EnabledAt, reference: reference),
-            MergeMethod: Required(value: node.MergeMethod, reference: reference),
-            EnabledBy: EnabledBy(author: node.EnabledBy, reference: reference)
-        );
+        return node is null
+            ? null
+            : new PullRequestAutoMergeRequest(
+                EnabledAt: Required(value: node.EnabledAt, reference: reference),
+                MergeMethod: Required(value: node.MergeMethod, reference: reference),
+                EnabledBy: EnabledBy(author: node.EnabledBy, reference: reference)
+            );
     }
 
     // A deleted account leaves no actor, which is reported as an empty author rather than refused; the names follow
     // the comment authors so a caller can compare them directly
     private static string EnabledBy(AuthorNode? author, string reference)
     {
-        if (author is null)
-        {
-            return string.Empty;
-        }
+        return author is null ? string.Empty : Format(author: author, reference: reference);
+    }
 
+    private static string Format(AuthorNode author, string reference)
+    {
         string type = Required(value: author.TypeName, reference: reference);
         string login = Required(value: author.Login, reference: reference);
 
