@@ -133,9 +133,7 @@ public static class GitHubSetup
             .AddSingleton<IPullRequestListService, PullRequestListService>()
             .AddCommentAndLabelWriteServices()
             .AddLabelReadServices()
-            .AddSingleton<IIssueService, IssueService>()
-            .AddSingleton<IIssuePlanStatusReader, IssuePlanStatusReader>()
-            .AddSingleton<IIssuePlanApprovalReader, IssuePlanApprovalReader>()
+            .AddIssueReadServices()
             .AddSingleton<IIssueCreateService, IssueCreateService>()
             .AddSingleton<IIssuePostPlanService, IssuePostPlanService>()
             .AddSingleton<IIssueEditService, IssueEditService>()
@@ -191,6 +189,15 @@ public static class GitHubSetup
             .AddSingleton<ICommentViewService, CommentViewService>()
             .AddSingleton<ILabelService, LabelService>()
             .AddSingleton<IBlockService, BlockService>();
+    }
+
+    private static IServiceCollection AddIssueReadServices(this IServiceCollection services)
+    {
+        return services
+            .AddSingleton<IIssueService, IssueService>()
+            .AddSingleton<IIssueExportService, IssueService>()
+            .AddSingleton<IIssuePlanStatusReader, IssuePlanStatusReader>()
+            .AddSingleton<IIssuePlanApprovalReader, IssuePlanApprovalReader>();
     }
 
     private static IServiceCollection AddRepositoryContentServices(this IServiceCollection services)
@@ -266,6 +273,7 @@ public static class GitHubSetup
             .AddSingleton<IPrReadyAtService, PrReadyAtService>()
             .AddSingleton<IPrAutoMergeAtService, PrAutoMergeAtService>()
             .AddSingleton<IPrStatusService, PrStatusService>()
+            .AddSingleton<IPrExportService, PrExportService>()
             .AddSingleton<IPrPostMergeRunsService, PrPostMergeRunsService>();
     }
 
