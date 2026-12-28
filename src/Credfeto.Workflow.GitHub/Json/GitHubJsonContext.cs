@@ -44,6 +44,8 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(PullRequestCommentsQueryData))]
 [JsonSerializable(typeof(PullRequestViewQueryVariables))]
 [JsonSerializable(typeof(PullRequestViewQueryData))]
+[JsonSerializable(typeof(PrExportAutoMergeQueryVariables))]
+[JsonSerializable(typeof(PrExportAutoMergeQueryData))]
 [JsonSerializable(typeof(ClosingIssuesQueryVariables))]
 [JsonSerializable(typeof(ClosingIssuesQueryData))]
 [JsonSerializable(typeof(IssueLabelsQueryData))]
