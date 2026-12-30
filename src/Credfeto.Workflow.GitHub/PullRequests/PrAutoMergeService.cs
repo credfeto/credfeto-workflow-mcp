@@ -130,13 +130,12 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
         CancellationToken cancellationToken
     )
     {
-        if (!StringComparer.OrdinalIgnoreCase.Equals(x: state.HeadSha, y: request.HeadSha))
-        {
-            return HEAD_CHANGED_RULE;
-        }
+        bool headMoved = !StringComparer.OrdinalIgnoreCase.Equals(x: state.HeadSha, y: request.HeadSha);
 
-        return PullRequestReadiness.Unready(state)
-            ?? await this.CheckReadyAsync(request: request, state: state, cancellationToken: cancellationToken);
+        return headMoved
+            ? HEAD_CHANGED_RULE
+            : PullRequestReadiness.Unready(state)
+                ?? await this.CheckReadyAsync(request: request, state: state, cancellationToken: cancellationToken);
     }
 
     private async ValueTask<string?> CheckReadyAsync(
