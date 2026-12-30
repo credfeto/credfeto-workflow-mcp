@@ -130,9 +130,11 @@ internal static partial class PullRequestWriter
         CancellationToken cancellationToken
     )
     {
+        AutoMergeMutationVariables variables = new(PullRequest: pullRequestNodeId, HeadSha: headSha);
+
         AutoMergeMutationData data = await graphQlClient.ExecuteAsync(
             query: ENABLE_AUTO_MERGE_MUTATION,
-            variables: new AutoMergeMutationVariables(PullRequest: pullRequestNodeId, HeadSha: headSha),
+            variables: variables,
             variablesTypeInfo: GitHubJsonContext.Default.AutoMergeMutationVariables,
             dataTypeInfo: GitHubJsonContext.Default.AutoMergeMutationData,
             cancellationToken: cancellationToken
@@ -151,9 +153,11 @@ internal static partial class PullRequestWriter
         CancellationToken cancellationToken
     )
     {
+        AutoMergeMutationVariables variables = new(PullRequest: pullRequestNodeId, HeadSha: headSha);
+
         MergeMutationData data = await graphQlClient.ExecuteAsync(
             query: MERGE_MUTATION,
-            variables: new AutoMergeMutationVariables(PullRequest: pullRequestNodeId, HeadSha: headSha),
+            variables: variables,
             variablesTypeInfo: GitHubJsonContext.Default.AutoMergeMutationVariables,
             dataTypeInfo: GitHubJsonContext.Default.MergeMutationData,
             cancellationToken: cancellationToken
@@ -172,9 +176,11 @@ internal static partial class PullRequestWriter
         CancellationToken cancellationToken
     )
     {
+        AutoMergeMutationVariables variables = new(PullRequest: pullRequestNodeId, HeadSha: headSha);
+
         EnqueueMutationData data = await graphQlClient.ExecuteAsync(
             query: ENQUEUE_MUTATION,
-            variables: new AutoMergeMutationVariables(PullRequest: pullRequestNodeId, HeadSha: headSha),
+            variables: variables,
             variablesTypeInfo: GitHubJsonContext.Default.AutoMergeMutationVariables,
             dataTypeInfo: GitHubJsonContext.Default.EnqueueMutationData,
             cancellationToken: cancellationToken
