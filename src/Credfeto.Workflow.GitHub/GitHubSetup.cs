@@ -153,6 +153,7 @@ public static class GitHubSetup
             .AddSingleton<IWorkflowStatusCheckService, WorkflowStatusCheckService>()
             .AddPullRequestStatusServices()
             .AddSingleton<IWorkflowStatusSetService, WorkflowStatusSetService>()
+            .AddSingleton<IReopenedBoardStatus, ReopenedBoardStatus>()
             .AddSingleton<IRepositoryVisibilityLookup, RepositoryVisibilityLookup>()
             .AddSingleton<ILeakChecker, LeakChecker>()
             .AddSingleton<IAuthStatusService, AuthStatusService>()

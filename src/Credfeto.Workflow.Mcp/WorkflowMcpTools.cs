@@ -26,6 +26,9 @@ public sealed class WorkflowMcpTools
 
     private const string LABEL_ADD_TOOL = "label_add";
 
+    // The outcome issue_reopen and pr_reopen report when the item was closed and is now open
+    private const string REOPENED = "open";
+
     private const string LABEL_REMOVE_TOOL = "label_remove";
 
     private const string PRIORITY_EDIT_DESCRIPTION =
@@ -180,19 +183,22 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Reopens a closed pull request, posting the optional comment first; a pull request that is already open is left unchanged and a merged one is refused"
+        "Reopens a closed pull request, posting the optional comment first, then moves its Workflow board card from Complete back to Not Started (any other status is left alone, and a board failure is reported in the result's board field, not as an error); a pull request that is already open is left unchanged and a merged one is refused"
     )]
     public static async Task<PullRequestStateChangeResponse> PrReopenAsync(
         [Description("The repository, as owner/name")] string repo,
         [Description("The pull request number")] int pr,
         IPullRequestService service,
+        IReopenedBoardStatus boardStatus,
         [Description("A comment to post on the pull request before reopening it")] string? comment = null,
         CancellationToken cancellationToken = default
     )
     {
+        PullRequestStateChangeResponse response;
+
         try
         {
-            return await service.ReopenAsync(
+            response = await service.ReopenAsync(
                 repository: repo,
                 pullRequest: pr,
                 comment: comment,
@@ -205,6 +211,18 @@ public sealed class WorkflowMcpTools
             // safe to return
             throw new McpException(message: exception.Message, innerException: exception);
         }
+
+        return StringComparer.Ordinal.Equals(x: response.Outcome, y: REOPENED)
+            ? response with
+            {
+                Board = await boardStatus.ResetAsync(
+                    repository: repo,
+                    pullRequest: pr,
+                    issue: null,
+                    cancellationToken: cancellationToken
+                ),
+            }
+            : response;
     }
 
     [McpServerTool(Name = "pr_list", Title = "Pull request list", ReadOnly = true)]
@@ -1560,19 +1578,22 @@ public sealed class WorkflowMcpTools
     )]
     [InModes(ToolModes.All)]
     [Description(
-        "Reopens a closed issue, posting the optional comment first; an issue that is already open is left unchanged and the comment is not posted"
+        "Reopens a closed issue, posting the optional comment first, then moves its Workflow board card from Complete back to Not Started (any other status is left alone, and a board failure is reported in the result's board field, not as an error); an issue that is already open is left unchanged and the comment is not posted"
     )]
     public static async Task<IssueReopenResponse> IssueReopenAsync(
         [Description("The repository, as owner/name")] string repo,
         [Description("The issue number")] int issue,
         IIssueService service,
+        IReopenedBoardStatus boardStatus,
         [Description("A comment to post on the issue before reopening it")] string? comment = null,
         CancellationToken cancellationToken = default
     )
     {
+        IssueReopenResponse response;
+
         try
         {
-            return await service.ReopenAsync(
+            response = await service.ReopenAsync(
                 repository: repo,
                 issue: issue,
                 comment: comment,
@@ -1591,6 +1612,18 @@ public sealed class WorkflowMcpTools
             // safe to return
             throw new McpException(message: exception.Message, innerException: exception);
         }
+
+        return StringComparer.Ordinal.Equals(x: response.Outcome, y: REOPENED)
+            ? response with
+            {
+                Board = await boardStatus.ResetAsync(
+                    repository: repo,
+                    pullRequest: null,
+                    issue: issue,
+                    cancellationToken: cancellationToken
+                ),
+            }
+            : response;
     }
 
     // Not idempotent: every successful call creates a new issue

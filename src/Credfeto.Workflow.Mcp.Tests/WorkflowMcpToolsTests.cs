@@ -79,11 +79,13 @@ public sealed class WorkflowMcpToolsTests : TestBase
     private readonly IPullRequestService _viewService;
     private readonly IWorkflowStatusCheckService _workflowStatusCheckService;
     private readonly IWorkflowStatusSetService _workflowStatusSetService;
+    private readonly IReopenedBoardStatus _reopenedBoardStatus;
 
     public WorkflowMcpToolsTests()
     {
         this._workflowStatusCheckService = GetSubstitute<IWorkflowStatusCheckService>();
         this._workflowStatusSetService = GetSubstitute<IWorkflowStatusSetService>();
+        this._reopenedBoardStatus = GetSubstitute<IReopenedBoardStatus>();
         this._reader = GetSubstitute<IPullRequestCommentsReader>();
         this._viewService = GetSubstitute<IPullRequestService>();
         this._listService = GetSubstitute<IPullRequestListService>();
@@ -818,6 +820,8 @@ public sealed class WorkflowMcpToolsTests : TestBase
     public async Task IssueReopenReturnsWhatTheServiceReopenedAsync()
     {
         IssueReopenResponse expected = CreateReopenResponse();
+        ReopenBoardStatus board = MovedToNotStarted();
+        this.BoardResetReturns(pullRequest: null, issue: ISSUE, board: board);
         this._issueService.ReopenAsync(
                 repository: REPOSITORY,
                 issue: ISSUE,
@@ -830,17 +834,37 @@ public sealed class WorkflowMcpToolsTests : TestBase
             repo: REPOSITORY,
             issue: ISSUE,
             service: this._issueService,
+            boardStatus: this._reopenedBoardStatus,
             comment: "Reopened as the fix did not land",
             cancellationToken: this.CancellationToken()
         );
 
-        Assert.Same(expected: expected, actual: actual);
+        Assert.Equal(expected: expected with { Board = board }, actual: actual);
     }
 
     [Fact]
     public async Task IssueReopenPassesNoCommentWhenNoneIsGivenAsync()
     {
         IssueReopenResponse expected = CreateReopenResponse();
+        ReopenBoardStatus board = MovedToNotStarted();
+        this.BoardResetReturns(pullRequest: null, issue: ISSUE, board: board);
+        this._issueService.ReopenAsync(
+                repository: REPOSITORY,
+                issue: ISSUE,
+                comment: null,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(expected);
+
+        IssueReopenResponse actual = await this.IssueReopenAsync();
+
+        Assert.Equal(expected: expected with { Board = board }, actual: actual);
+    }
+
+    [Fact]
+    public async Task IssueReopenLeavesTheBoardAloneWhenTheIssueWasAlreadyOpenAsync()
+    {
+        IssueReopenResponse expected = CreateReopenResponse() with { Outcome = "already-open" };
         this._issueService.ReopenAsync(
                 repository: REPOSITORY,
                 issue: ISSUE,
@@ -852,6 +876,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
         IssueReopenResponse actual = await this.IssueReopenAsync();
 
         Assert.Same(expected: expected, actual: actual);
+        await this.BoardResetWasNotCalledAsync();
     }
 
     [Fact]
@@ -918,6 +943,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
             repo: REPOSITORY,
             issue: ISSUE,
             service: this._issueService,
+            boardStatus: this._reopenedBoardStatus,
             cancellationToken: this.CancellationToken()
         );
     }
@@ -1005,6 +1031,8 @@ public sealed class WorkflowMcpToolsTests : TestBase
     public async Task PrReopenReturnsWhatTheServiceReopenedAsync()
     {
         PullRequestStateChangeResponse expected = CreateStateChangeResponse("open");
+        ReopenBoardStatus board = MovedToNotStarted();
+        this.BoardResetReturns(pullRequest: PULL_REQUEST, issue: null, board: board);
         this._viewService.ReopenAsync(
                 repository: REPOSITORY,
                 pullRequest: PULL_REQUEST,
@@ -1017,11 +1045,12 @@ public sealed class WorkflowMcpToolsTests : TestBase
             repo: REPOSITORY,
             pr: PULL_REQUEST,
             service: this._viewService,
+            boardStatus: this._reopenedBoardStatus,
             comment: "Reopened",
             cancellationToken: this.CancellationToken()
         );
 
-        Assert.Same(expected: expected, actual: actual);
+        Assert.Equal(expected: expected with { Board = board }, actual: actual);
     }
 
     [Fact]
@@ -1039,6 +1068,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
         PullRequestStateChangeResponse actual = await this.PrReopenAsync();
 
         Assert.Same(expected: expected, actual: actual);
+        await this.BoardResetWasNotCalledAsync();
     }
 
     [Fact]
@@ -1121,8 +1151,33 @@ public sealed class WorkflowMcpToolsTests : TestBase
             repo: REPOSITORY,
             pr: PULL_REQUEST,
             service: this._viewService,
+            boardStatus: this._reopenedBoardStatus,
             cancellationToken: this.CancellationToken()
         );
+    }
+
+    private static ReopenBoardStatus MovedToNotStarted()
+    {
+        return new(Outcome: "moved", Status: WorkflowStates.NOT_STARTED, Warning: null);
+    }
+
+    private void BoardResetReturns(int? pullRequest, int? issue, ReopenBoardStatus board)
+    {
+        this._reopenedBoardStatus.ResetAsync(
+                repository: REPOSITORY,
+                pullRequest: pullRequest,
+                issue: issue,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(board);
+    }
+
+    private Task BoardResetWasNotCalledAsync()
+    {
+        return this
+            ._reopenedBoardStatus.DidNotReceiveWithAnyArgs()
+            .ResetAsync(repository: REPOSITORY, pullRequest: null, issue: null, cancellationToken: default)
+            .AsTask();
     }
 
     [Fact]

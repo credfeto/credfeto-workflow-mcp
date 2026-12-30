@@ -29,6 +29,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Exports add a structured autoMergeRequest object alongside the unchanged AutoMerge string - #262
 - workflow_project_list, workflow_node_id and repo_projects_status MCP tools for Projects v2 - #263
 - pr_auto_merge tool to arm auto-merge or merge a PR pinned to an expected head commit
+- issue_reopen and pr_reopen move a reopened item from Complete back to Not Started - #272
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
