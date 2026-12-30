@@ -113,15 +113,14 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
         }
 
         // The checks were judged for the expected head, so a push since then refuses rather than merges it unseen
-        if (!StringComparer.OrdinalIgnoreCase.Equals(x: mergeState.HeadRefOid, y: request.HeadSha))
-        {
-            return Refused(HEAD_CHANGED_RULE);
-        }
+        bool headUnchanged = StringComparer.OrdinalIgnoreCase.Equals(x: mergeState.HeadRefOid, y: request.HeadSha);
 
-        return await this.DecideAsync(
-            target: new(Request: request, NodeId: state.NodeId, MergeState: mergeState),
-            cancellationToken: cancellationToken
-        );
+        return headUnchanged
+            ? await this.DecideAsync(
+                target: new(Request: request, NodeId: state.NodeId, MergeState: mergeState),
+                cancellationToken: cancellationToken
+            )
+            : Refused(HEAD_CHANGED_RULE);
     }
 
     // The head comes first, so a moved head is always reported as such whatever else is wrong with the pull request
@@ -143,18 +142,15 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
             return rule;
         }
 
-        if (state.Draft)
-        {
-            return DRAFT_RULE;
-        }
-
-        return await PullRequestReadiness.CheckRequiredChecksAsync(
-            prChecks: this._prChecks,
-            repository: request.Repository,
-            number: request.Number,
-            headSha: request.HeadSha,
-            cancellationToken: cancellationToken
-        );
+        return state.Draft
+            ? DRAFT_RULE
+            : await PullRequestReadiness.CheckRequiredChecksAsync(
+                prChecks: this._prChecks,
+                repository: request.Repository,
+                number: request.Number,
+                headSha: request.HeadSha,
+                cancellationToken: cancellationToken
+            );
     }
 
     private async ValueTask<MergeStateNode?> ReadMergeStateAsync(string nodeId, CancellationToken cancellationToken)
@@ -225,11 +221,19 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
     )
     {
         // A queue branch takes its pull requests through auto-merge whatever the repository setting says
-        if (!queue && target.MergeState.Repository?.AutoMergeAllowed is false)
-        {
-            return NotArmedAsync(request: target.Request, reason: "the repository does not allow auto-merge");
-        }
+        bool autoMergeRefused = !queue && target.MergeState.Repository?.AutoMergeAllowed is false;
 
+        return autoMergeRefused
+            ? NotArmedAsync(request: target.Request, reason: "the repository does not allow auto-merge")
+            : this.EnableAutoMergeAsync(target: target, queue: queue, cancellationToken: cancellationToken);
+    }
+
+    private ValueTask<PrAutoMergeResult> EnableAutoMergeAsync(
+        AutoMergeTarget target,
+        bool queue,
+        CancellationToken cancellationToken
+    )
+    {
         return WriteAsync(
             target: target,
             write: () =>
@@ -302,15 +306,14 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
     {
         string reason = PullRequestWriteSteps.Describe(failure.Exception);
 
-        if (!PullRequestWriteSteps.MayHaveBeenWritten(failure.Exception))
-        {
-            return NotArmedResult(request: request, reason: $"step failed: {failure.Step} ({reason})");
-        }
+        bool mayHaveBeenWritten = PullRequestWriteSteps.MayHaveBeenWritten(failure.Exception);
 
-        return Result(
-            outcome: PrAutoMergeOutcome.MayHaveBeenWritten,
-            message: $"could not confirm the step {failure.Step} for {request.Reference} ({reason}); GitHub may have made it, so read the pull request before trying again"
-        );
+        return mayHaveBeenWritten
+            ? Result(
+                outcome: PrAutoMergeOutcome.MayHaveBeenWritten,
+                message: $"could not confirm the step {failure.Step} for {request.Reference} ({reason}); GitHub may have made it, so read the pull request before trying again"
+            )
+            : NotArmedResult(request: request, reason: $"step failed: {failure.Step} ({reason})");
     }
 
     private static PrAutoMergeResult Done(AutoMergeTarget target, PrAutoMergeOutcome outcome, bool queue)
