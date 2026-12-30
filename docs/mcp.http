@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_export", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_projects_status", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_node_id", "workflow_project_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_create_tracker", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_export", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_projects_status", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_node_id", "workflow_project_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -87,7 +87,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools in Issues mode; expects only the "body_check", "comment_add", "comment_edit", "comment_view", "issue_add_sub_issue", "issue_create", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_search", "issue_view", "label_add", "label_history", "label_list", "label_remove" and "workflow_status_history" tools
+### List tools in Issues mode; expects only the "body_check", "comment_add", "comment_edit", "comment_view", "issue_add_sub_issue", "issue_create", "issue_create_tracker", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_search", "issue_view", "label_add", "label_history", "label_list", "label_remove" and "workflow_status_history" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 X-Mode: Issues
@@ -1374,6 +1374,69 @@ Accept: application/json, text/event-stream
   }
 }
 
+### Call the issue_create_tracker tool with labels that already exist; creates the issue with no priority label and no Workflow board card and expects the issue URL
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 224,
+  "method": "tools/call",
+  "params": {
+    "name": "issue_create_tracker",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "title": "chore: try the issue_create_tracker tool",
+      "body": "## Summary\n\nCreated from docs/mcp.http.",
+      "labels": ["enhancement"]
+    }
+  }
+}
+
+### Call the issue_create_tracker tool with a priority given as a label; expects the tool error "'high' is a priority; a tracker issue has no priority label" and creates nothing
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 225,
+  "method": "tools/call",
+  "params": {
+    "name": "issue_create_tracker",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "title": "chore: try the issue_create_tracker tool",
+      "body": "Created from docs/mcp.http.",
+      "labels": ["high"]
+    }
+  }
+}
+
+### Call the issue_create_tracker tool with a label the repository does not have; expects the tool error "the label 'no-such-label' does not exist in credfeto/credfeto-workflow-mcp, so the issue was not created" and creates nothing
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 226,
+  "method": "tools/call",
+  "params": {
+    "name": "issue_create_tracker",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "title": "chore: try the issue_create_tracker tool",
+      "body": "Created from docs/mcp.http.",
+      "labels": ["no-such-label"]
+    }
+  }
+}
+
 ### Call the issue_edit tool on an issue, which may have been opened by another account; expects outcome "Edited" with the issue URL, or "Unchanged" when it already is as asked
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
@@ -1588,6 +1651,26 @@ Accept: application/json, text/event-stream
       "text": "workflow",
       "state": "all",
       "limit": 5
+    }
+  }
+}
+
+### Call the issue_search tool with titleOnly; expects only open issues whose title matches, ignoring matches in the body
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 227,
+  "method": "tools/call",
+  "params": {
+    "name": "issue_search",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "text": "issue search",
+      "titleOnly": true
     }
   }
 }

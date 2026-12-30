@@ -686,7 +686,7 @@ public sealed class WorkflowMcpTools
     [McpServerTool(Name = "issue_search", Title = "Issue search", ReadOnly = true)]
     [InModes(ToolModes.All | ToolModes.Issues)]
     [Description(
-        "Searches the titles and bodies of a repository's issues for text, returning the number, state, title and labels of each match; truncated is true when more matches exist than the limit"
+        "Searches the titles and bodies of a repository's issues for text, or only the titles with titleOnly, returning the number, state, title and labels of each match; truncated is true when more matches exist than the limit"
     )]
     public static async Task<IssueSearchResult> IssueSearchAsync(
         [Description("The repository, as owner/name")] string repo,
@@ -694,6 +694,7 @@ public sealed class WorkflowMcpTools
         IIssueSearchService service,
         [Description("Which issues to search: open, closed or all; open when not given")] string? state = null,
         [Description("The most matches to return, from 1 to 100")] int limit = IssueSearchQuery.DEFAULT_LIMIT,
+        [Description("Search only the issue titles, not the bodies; false when not given")] bool titleOnly = false,
         CancellationToken cancellationToken = default
     )
     {
@@ -704,6 +705,7 @@ public sealed class WorkflowMcpTools
                 text: text,
                 state: IssueSearchQuery.State(value: state, parameterName: nameof(state)),
                 limit: limit,
+                titleOnly: titleOnly,
                 cancellationToken: cancellationToken
             );
         }
@@ -1661,6 +1663,55 @@ public sealed class WorkflowMcpTools
             return await service.CreateAsync(
                 repository: repo,
                 priority: priority,
+                title: title,
+                body: body,
+                labels: labels,
+                assignees: assignees,
+                assignSelf: assignSelf,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception) when (IsIssueCreateError(exception))
+        {
+            // Every one of these messages is fixed text, validated caller input or, once the issue exists, its URL,
+            // never upstream detail, so it is safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    // Not idempotent: every successful call creates a new issue
+    [McpServerTool(
+        Name = "issue_create_tracker",
+        Title = "Issue create tracker",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false
+    )]
+    [InModes(ToolModes.All | ToolModes.Issues)]
+    [Description(
+        "Creates an automation tracker issue with no priority label and no Workflow board card, applying the same title, body, label and leak checks as issue_create; everything is checked before anything is created. Labels are optional, but each must already exist in the repository, as none is created. When GitHub leaves out a requested label, the board token sets the labels; when it cannot, the issue is still created and the note names the missing labels. Assignees, and with assignSelf the signed-in account, are sent with the issue, and the call fails, naming the issue URL, when GitHub leaves one of them out"
+    )]
+    public static async Task<IssueCreateResponse> IssueCreateTrackerAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description(
+            "The issue title; in credfeto and funfair-tech repositories it must be \"prefix: text\" or \"prefix(name): text\" with a lower-case prefix"
+        )]
+            string title,
+        [Description("The issue body, in Markdown")] string body,
+        IIssueCreateService service,
+        [Description(
+            "Labels to add, each already in the repository; a standard label is written in its standard spelling, and a priority is refused"
+        )]
+            IReadOnlyList<string>? labels = null,
+        [Description("Logins to assign the issue to")] IReadOnlyList<string>? assignees = null,
+        [Description("Also assign the issue to the signed-in account")] bool assignSelf = false,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.CreateTrackerAsync(
+                repository: repo,
                 title: title,
                 body: body,
                 labels: labels,

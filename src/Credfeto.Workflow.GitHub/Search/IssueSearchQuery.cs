@@ -33,10 +33,11 @@ public static class IssueSearchQuery
 
     // The repository and type qualifiers are always added here, after the words, so the caller's text can never
     // choose them
-    public static string Build(string repository, string words, IssueSearchState state)
+    public static string Build(string repository, string words, IssueSearchState state, bool titleOnly)
     {
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
-        string query = $"in:title,body {words} repo:{validRepository} type:issue";
+        string scope = titleOnly ? "in:title" : "in:title,body";
+        string query = $"{scope} {words} repo:{validRepository} type:issue";
 
         return state switch
         {

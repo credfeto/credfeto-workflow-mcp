@@ -34,6 +34,7 @@ public sealed class IssueCreateService : IIssueCreateService
     private readonly IWorkflowBoardResolver _boardResolver;
     private readonly IRepositoryLabelEnsurer _labelEnsurer;
     private readonly ILabelFallbackWriter _labelFallbackWriter;
+    private readonly ILabelListService _labelList;
     private readonly ILeakChecker _leakChecker;
     private readonly IGitHubRestClient _restClient;
     private readonly IWorkflowStatusResolver _statusResolver;
@@ -46,10 +47,12 @@ public sealed class IssueCreateService : IIssueCreateService
         IBoardWriter boardWriter,
         IBoardFallbackWriter boardFallbackWriter,
         ILabelFallbackWriter labelFallbackWriter,
-        IRepositoryLabelEnsurer labelEnsurer
+        IRepositoryLabelEnsurer labelEnsurer,
+        ILabelListService labelList
     )
     {
         this._labelEnsurer = labelEnsurer;
+        this._labelList = labelList;
         this._restClient = restClient;
         this._leakChecker = leakChecker;
         this._boardResolver = boardResolver;
@@ -75,22 +78,69 @@ public sealed class IssueCreateService : IIssueCreateService
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
         string validPriority = ValidPriority(priority);
 
-        // GitHubNames.Repository guarantees exactly one separator between a non-empty owner and name
-        int separator = validRepository.IndexOf(value: '/', comparisonType: StringComparison.Ordinal);
-        string owner = validRepository[..separator];
-
-        NewIssue issue = new(
-            Repository: validRepository,
-            Owner: owner,
-            Name: validRepository[(separator + 1)..],
-            Title: ValidTitle(owner: owner, title: title),
-            Body: ValidBody(body),
-            Labels: IssueLabels(priority: validPriority, labels: labels ?? []),
-            Assignees: IssueAssignees(assignees ?? []),
-            AssignSelf: assignSelf
+        NewIssue issue = ValidIssue(
+            repository: validRepository,
+            priority: validPriority,
+            title: title,
+            body: body,
+            labels: labels,
+            assignees: assignees,
+            assignSelf: assignSelf
         );
 
         return this.CreateValidAsync(issue: issue, cancellationToken: cancellationToken);
+    }
+
+    public ValueTask<IssueCreateResponse> CreateTrackerAsync(
+        string repository,
+        string title,
+        string body,
+        IReadOnlyList<string>? labels,
+        IReadOnlyList<string>? assignees,
+        bool assignSelf,
+        CancellationToken cancellationToken
+    )
+    {
+        string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
+
+        NewIssue issue = ValidIssue(
+            repository: validRepository,
+            priority: null,
+            title: title,
+            body: body,
+            labels: labels,
+            assignees: assignees,
+            assignSelf: assignSelf
+        );
+
+        return this.CreateValidTrackerAsync(issue: issue, cancellationToken: cancellationToken);
+    }
+
+    private static NewIssue ValidIssue(
+        string repository,
+        string? priority,
+        string title,
+        string body,
+        IReadOnlyList<string>? labels,
+        IReadOnlyList<string>? assignees,
+        bool assignSelf
+    )
+    {
+        // GitHubNames.Repository guarantees exactly one separator between a non-empty owner and name
+        int separator = repository.IndexOf(value: '/', comparisonType: StringComparison.Ordinal);
+        string owner = repository[..separator];
+
+        return new(
+            Repository: repository,
+            Owner: owner,
+            Name: repository[(separator + 1)..],
+            Title: ValidTitle(owner: owner, title: title),
+            Body: ValidBody(body),
+            Priority: priority,
+            Labels: IssueLabels(priority: priority, labels: labels ?? []),
+            Assignees: IssueAssignees(assignees ?? []),
+            AssignSelf: assignSelf
+        );
     }
 
     // Logins are not case-sensitive on GitHub, so a repeat in any case is dropped
@@ -141,12 +191,12 @@ public sealed class IssueCreateService : IIssueCreateService
             : throw Usage(parameterName: nameof(body), message: "the body is empty");
     }
 
-    // The priority comes first, then each label in its standard spelling when it is a standard one, with a repeat in
-    // any case dropped
-    private static IReadOnlyList<string> IssueLabels(string priority, IReadOnlyList<string> labels)
+    // Sort order: the priority first, when there is one, then each label in the caller's order, in its standard
+    // spelling when it is a standard one, with a repeat in any case dropped
+    private static IReadOnlyList<string> IssueLabels(string? priority, IReadOnlyList<string> labels)
     {
-        List<string> issueLabels = [priority];
-        HashSet<string> seen = [with(StringComparer.OrdinalIgnoreCase), priority];
+        List<string> issueLabels = priority is null ? [] : [priority];
+        HashSet<string> seen = [with(StringComparer.OrdinalIgnoreCase), .. issueLabels];
 
         foreach (string label in labels.Select(ValidLabel))
         {
@@ -155,7 +205,7 @@ public sealed class IssueCreateService : IIssueCreateService
                 // The label is one of the priority names, so echoing it back cannot leak anything
                 throw Usage(
                     parameterName: nameof(labels),
-                    message: $"'{label}' is a priority; use --priority {canonical}, not --label"
+                    message: PriorityLabelRefusal(priority: priority, label: label, canonical: canonical)
                 );
             }
 
@@ -168,6 +218,14 @@ public sealed class IssueCreateService : IIssueCreateService
         }
 
         return issueLabels;
+    }
+
+    // A tracker has no priority at all, so it cannot be pointed at --priority
+    private static string PriorityLabelRefusal(string? priority, string label, string canonical)
+    {
+        return priority is null
+            ? $"'{label}' is a priority; a tracker issue has no priority label"
+            : $"'{label}' is a priority; use --priority {canonical}, not --label";
     }
 
     private static string ValidLabel(string label)
@@ -244,6 +302,90 @@ public sealed class IssueCreateService : IIssueCreateService
         }
 
         return new(Url: created.Url, Note: JoinNotes(createdLabelsNote, labelsNote, boardNote));
+    }
+
+    // A tracker never goes on the board, so the board is neither resolved nor written and the board token never adds it
+    private async ValueTask<IssueCreateResponse> CreateValidTrackerAsync(
+        NewIssue issue,
+        CancellationToken cancellationToken
+    )
+    {
+        await this.CheckLeaksAsync(issue: issue, cancellationToken: cancellationToken);
+
+        IReadOnlyList<string> assignees = await this.AssigneesAsync(issue: issue, cancellationToken: cancellationToken);
+
+        await this.RequireLabelsExistAsync(issue: issue, cancellationToken: cancellationToken);
+
+        CreatedIssue created = await this.CreateIssueAsync(
+            issue: issue,
+            assignees: assignees,
+            cancellationToken: cancellationToken
+        );
+
+        string? notAssigned = NotAssigned(requested: assignees, assigned: created.Assignees);
+
+        // No label is a priority, so the empty priority matches none and any priority GitHub kept is reported
+        string? labelsNote = await LabelVerifier.EnsureAppliedAsync(
+            fallbackWriter: this._labelFallbackWriter,
+            target: new(
+                Repository: issue.Repository,
+                Number: created.Number,
+                Url: created.Url,
+                Priority: string.Empty,
+                Labels: issue.Labels
+            ),
+            applied: created.Labels,
+            cancellationToken: cancellationToken
+        );
+
+        if (notAssigned is not null)
+        {
+            throw new IssueCreateNotAssignedException(
+                $"{JoinNotes(notAssigned, labelsNote)}; the issue was created: {created.Url}"
+            )
+            {
+                Url = created.Url,
+            };
+        }
+
+        return new(Url: created.Url, Note: labelsNote);
+    }
+
+    // A tracker only takes labels the repository already has: a missing one refuses the create before anything is
+    // written, rather than creating it
+    private async ValueTask RequireLabelsExistAsync(NewIssue issue, CancellationToken cancellationToken)
+    {
+        if (issue.Labels.Count == 0)
+        {
+            return;
+        }
+
+        LabelListResponse existing;
+
+        try
+        {
+            existing = await this._labelList.ListAsync(
+                repository: issue.Repository,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (LabelListFailedException exception)
+        {
+            // The listing's message is fixed text naming only the repository
+            throw new IssueCreateFailedException(message: exception.Message, innerException: exception);
+        }
+
+        HashSet<string> present = [with(StringComparer.OrdinalIgnoreCase), .. existing.Labels];
+
+        // The label has passed the leak check, so it is safe to name
+        string? missing = issue.Labels.FirstOrDefault(label => !present.Contains(label));
+
+        if (missing is not null)
+        {
+            throw new IssueCreateFailedException(
+                $"the label '{missing}' does not exist in {issue.Repository}, so the issue was not created"
+            );
+        }
     }
 
     private static string? JoinNotes(params string?[] candidates)
@@ -345,7 +487,7 @@ public sealed class IssueCreateService : IIssueCreateService
         );
 
         // The priority is one of five fixed names, so only the labels the caller gave are checked
-        foreach (string label in issue.Labels.Skip(1))
+        foreach (string label in issue.Labels.Skip(issue.Priority is null ? 0 : 1))
         {
             await this.CheckValueAsync(
                 repository: issue.Repository,
@@ -587,6 +729,7 @@ public sealed class IssueCreateService : IIssueCreateService
         string Name,
         string Title,
         string Body,
+        string? Priority,
         IReadOnlyList<string> Labels,
         IReadOnlyList<string> Assignees,
         bool AssignSelf
