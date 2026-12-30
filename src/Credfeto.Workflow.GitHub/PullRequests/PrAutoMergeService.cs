@@ -135,13 +135,16 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
             return HEAD_CHANGED_RULE;
         }
 
-        string? rule = PullRequestReadiness.Unready(state);
+        return PullRequestReadiness.Unready(state)
+            ?? await this.CheckReadyAsync(request: request, state: state, cancellationToken: cancellationToken);
+    }
 
-        if (rule is not null)
-        {
-            return rule;
-        }
-
+    private async ValueTask<string?> CheckReadyAsync(
+        AutoMergeRequest request,
+        PullRequestReadyState state,
+        CancellationToken cancellationToken
+    )
+    {
         return state.Draft
             ? DRAFT_RULE
             : await PullRequestReadiness.CheckRequiredChecksAsync(
