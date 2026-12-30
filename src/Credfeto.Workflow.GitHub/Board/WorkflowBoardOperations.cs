@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
@@ -99,7 +100,9 @@ public sealed class WorkflowBoardOperations : IWorkflowBoardOperations
                     cancellationToken: cancellationToken
                 );
 
-                projects.Add(Summary(node: node, project: project, cards: cards));
+                WorkflowProjectSummary summary = Summary(node: node, project: project, cards: cards);
+
+                projects.Add(summary);
             }
 
             return new(Repository: repository, Projects: projects);
@@ -177,11 +180,15 @@ public sealed class WorkflowBoardOperations : IWorkflowBoardOperations
 
         try
         {
+            RepoViewQueryVariables variables = new(Owner: owner, Name: name);
+            JsonTypeInfo<RepoViewQueryVariables> variablesTypeInfo = GitHubJsonContext.Default.RepoViewQueryVariables;
+            JsonTypeInfo<ProjectsStatusQueryData> dataTypeInfo = GitHubJsonContext.Default.ProjectsStatusQueryData;
+
             ProjectsStatusQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: PROJECTS_STATUS_QUERY,
-                variables: new RepoViewQueryVariables(Owner: owner, Name: name),
-                variablesTypeInfo: GitHubJsonContext.Default.RepoViewQueryVariables,
-                dataTypeInfo: GitHubJsonContext.Default.ProjectsStatusQueryData,
+                variables: variables,
+                variablesTypeInfo: variablesTypeInfo,
+                dataTypeInfo: dataTypeInfo,
                 cancellationToken: cancellationToken
             );
 
@@ -238,13 +245,19 @@ public sealed class WorkflowBoardOperations : IWorkflowBoardOperations
     {
         (string owner, string name) = Split(repository);
 
-        NodeIdQueryData data = await this._graphQlClient.ExecuteAsync(
-            query: kind == WorkflowNodeKind.PullRequest
+        string query =
+            kind == WorkflowNodeKind.PullRequest
                 ? BoardWriter.PULL_REQUEST_NODE_ID_QUERY
-                : BoardWriter.ISSUE_NODE_ID_QUERY,
-            variables: new StatusQueryVariables(Owner: owner, Name: name, Number: number),
-            variablesTypeInfo: GitHubJsonContext.Default.StatusQueryVariables,
-            dataTypeInfo: GitHubJsonContext.Default.NodeIdQueryData,
+                : BoardWriter.ISSUE_NODE_ID_QUERY;
+        StatusQueryVariables variables = new(Owner: owner, Name: name, Number: number);
+        JsonTypeInfo<StatusQueryVariables> variablesTypeInfo = GitHubJsonContext.Default.StatusQueryVariables;
+        JsonTypeInfo<NodeIdQueryData> dataTypeInfo = GitHubJsonContext.Default.NodeIdQueryData;
+
+        NodeIdQueryData data = await this._graphQlClient.ExecuteAsync(
+            query: query,
+            variables: variables,
+            variablesTypeInfo: variablesTypeInfo,
+            dataTypeInfo: dataTypeInfo,
             cancellationToken: cancellationToken
         );
 
@@ -266,11 +279,15 @@ public sealed class WorkflowBoardOperations : IWorkflowBoardOperations
 
         return ReadAllPagesAsync<ProjectNode>(readPage: async after =>
         {
+            ProjectsQueryVariables variables = new(Owner: owner, Name: name, After: after);
+            JsonTypeInfo<ProjectsQueryVariables> variablesTypeInfo = GitHubJsonContext.Default.ProjectsQueryVariables;
+            JsonTypeInfo<ProjectsQueryData> dataTypeInfo = GitHubJsonContext.Default.ProjectsQueryData;
+
             ProjectsQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: WorkflowBoardResolver.PROJECTS_QUERY,
-                variables: new ProjectsQueryVariables(Owner: owner, Name: name, After: after),
-                variablesTypeInfo: GitHubJsonContext.Default.ProjectsQueryVariables,
-                dataTypeInfo: GitHubJsonContext.Default.ProjectsQueryData,
+                variables: variables,
+                variablesTypeInfo: variablesTypeInfo,
+                dataTypeInfo: dataTypeInfo,
                 cancellationToken: cancellationToken
             );
 
@@ -289,11 +306,17 @@ public sealed class WorkflowBoardOperations : IWorkflowBoardOperations
     {
         return ReadAllPagesAsync<WorkflowProjectCard>(readPage: async after =>
         {
+            BoardItemsQueryVariables variables = new(Project: project.ProjectNodeId, After: after);
+            JsonTypeInfo<BoardItemsQueryVariables> variablesTypeInfo = GitHubJsonContext
+                .Default
+                .BoardItemsQueryVariables;
+            JsonTypeInfo<BoardItemsQueryData> dataTypeInfo = GitHubJsonContext.Default.BoardItemsQueryData;
+
             BoardItemsQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: CARDS_QUERY,
-                variables: new BoardItemsQueryVariables(Project: project.ProjectNodeId, After: after),
-                variablesTypeInfo: GitHubJsonContext.Default.BoardItemsQueryVariables,
-                dataTypeInfo: GitHubJsonContext.Default.BoardItemsQueryData,
+                variables: variables,
+                variablesTypeInfo: variablesTypeInfo,
+                dataTypeInfo: dataTypeInfo,
                 cancellationToken: cancellationToken
             );
 
