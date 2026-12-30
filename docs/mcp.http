@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_export", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list","repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_export", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_projects_status", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_node_id", "workflow_project_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -2029,6 +2029,24 @@ Accept: application/json, text/event-stream
   }
 }
 
+### Call the repo_projects_status tool; expects the repository and enabled, true when the Projects feature is on for it
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 221,
+  "method": "tools/call",
+  "params": {
+    "name": "repo_projects_status",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp"
+    }
+  }
+}
+
 ### Call the repo_dependabot_alerts tool with the defaults; expects the repository and up to 30 open alerts, newest first, each with number, severity, state, ecosystem, package, manifestPath, vulnerableRange, firstPatchedVersion and ghsaId
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
@@ -3416,6 +3434,100 @@ Accept: application/json, text/event-stream
     "name": "workflow_board_items",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp"
+    }
+  }
+}
+
+### Call the workflow_project_list tool; expects every project linked to the repository, open or closed, each with its id, number, title, closed flag, owner and cards (item id, kind, repository and number when present, and Status)
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 216,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_project_list",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp"
+    }
+  }
+}
+
+### Call the workflow_project_list tool with an invalid repository name; expects a tool error naming the "repository" parameter and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 217,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_project_list",
+    "arguments": {
+      "repo": "credfeto"
+    }
+  }
+}
+
+### Call the workflow_node_id tool for an issue; expects the repository, kind "Issue", the number and the issue's node id
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 218,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_node_id",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 263
+    }
+  }
+}
+
+### Call the workflow_node_id tool for a project linked to the repository; expects kind "Project", the number and the project's node id, or a tool error when no linked project has that number
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 219,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_node_id",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "project": 1
+    }
+  }
+}
+
+### Call the workflow_node_id tool with both issue and pr; expects a tool error saying exactly one of issue, pr or project must be given, and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 220,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_node_id",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 263,
+      "pr": 268
     }
   }
 }

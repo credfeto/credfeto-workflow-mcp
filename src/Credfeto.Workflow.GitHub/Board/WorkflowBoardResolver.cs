@@ -22,7 +22,7 @@ public sealed partial class WorkflowBoardResolver : IWorkflowBoardResolver
 
     private const int REGEX_TIMEOUT_MILLISECONDS = 1000;
 
-    private const string PROJECTS_QUERY =
+    internal const string PROJECTS_QUERY =
         "query($owner:String!,$name:String!,$after:String){ repository(owner:$owner,name:$name){ projectsV2(first: 100, after:$after){ nodes{ id number title closed resourcePath } pageInfo{ hasNextPage endCursor } } } }";
 
     private readonly IRepositoryProjectCache _cache;

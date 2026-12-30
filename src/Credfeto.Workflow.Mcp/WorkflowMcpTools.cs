@@ -2888,6 +2888,105 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    [McpServerTool(Name = "workflow_project_list", Title = "Workflow project list", ReadOnly = true)]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Lists every project linked to a repository, open or closed, each with its node id, number, title, owner and cards; each card gives its item id, kind (Issue, PullRequest, DraftIssue or Redacted), repository and number when it has them, and its Status; more than 10000 projects, or 10000 cards on one project, is refused rather than listed in part"
+    )]
+    public static async Task<WorkflowProjectList> WorkflowProjectListAsync(
+        [Description("The repository, as owner/name")] string repo,
+        IWorkflowBoardOperations operations,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await operations.ListProjectsAsync(repository: repo, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception)
+            when (exception
+                    is RepositoryNotFoundException
+                        or WorkflowProjectListFailedException
+                        or WorkflowBoardInvalidException
+                        or ParameterValidationException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    [McpServerTool(Name = "workflow_node_id", Title = "Workflow node id", ReadOnly = true)]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Looks up the GraphQL node id of an issue, a pull request or a project linked to a repository; give exactly one of issue, pr or project"
+    )]
+    public static async Task<WorkflowNodeIdResult> WorkflowNodeIdAsync(
+        [Description("The repository, as owner/name")] string repo,
+        IWorkflowBoardOperations operations,
+        [Description("The issue number, above 0; give this, pr or project")] int? issue = null,
+        [Description("The pull request number, above 0; give this, issue or project")] int? pr = null,
+        [Description("The number of a project linked to the repository, above 0; give this, issue or pr")]
+            int? project = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await operations.NodeIdAsync(
+                repository: repo,
+                issue: issue,
+                pr: pr,
+                project: project,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception) when (IsWorkflowNodeIdError(exception))
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    [McpServerTool(Name = "repo_projects_status", Title = "Repo projects status", ReadOnly = true)]
+    [InModes(ToolModes.All)]
+    [Description("Reads whether the Projects feature is enabled on a repository")]
+    public static async Task<RepoProjectsStatusResult> RepoProjectsStatusAsync(
+        [Description("The repository, as owner/name")] string repo,
+        IWorkflowBoardOperations operations,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await operations.ProjectsStatusAsync(repository: repo, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception)
+            when (exception
+                    is RepositoryNotFoundException
+                        or RepoProjectsStatusFailedException
+                        or ParameterValidationException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    private static bool IsWorkflowNodeIdError(Exception exception)
+    {
+        return exception
+            is RepositoryNotFoundException
+                or IssueNotFoundException
+                or PullRequestNotFoundException
+                or WorkflowProjectNotFoundException
+                or WorkflowNodeIdFailedException
+                or ParameterValidationException;
+    }
+
     private static bool IsWorkflowBoardReadError(Exception exception)
     {
         return exception

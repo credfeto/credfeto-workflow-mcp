@@ -237,6 +237,9 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("workflow_status_check")]
     [InlineData("workflow_board_items")]
     [InlineData("workflow_status_history")]
+    [InlineData("workflow_project_list")]
+    [InlineData("workflow_node_id")]
+    [InlineData("repo_projects_status")]
     [InlineData("body_check")]
     [InlineData("closing_issue_labels")]
     [InlineData("run_list")]
@@ -583,6 +586,33 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     public void LabelListTakesRepo()
     {
         JsonElement schema = this.GetTool("label_list").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void WorkflowProjectListTakesRepo()
+    {
+        JsonElement schema = this.GetTool("workflow_project_list").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void WorkflowNodeIdTakesRepoAndOptionalTarget()
+    {
+        JsonElement schema = this.GetTool("workflow_node_id").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["issue", "pr", "project", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void RepoProjectsStatusTakesRepo()
+    {
+        JsonElement schema = this.GetTool("repo_projects_status").ProtocolTool.InputSchema;
 
         Assert.Equal(expected: ["repo"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["repo"], actual: RequiredNames(schema));
@@ -1393,6 +1423,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<ILabelListService>()
             .AddMockedService<ILabelHistoryReader>()
             .AddMockedService<IWorkflowStatusHistoryReader>()
+            .AddMockedService<IWorkflowBoardOperations>()
             .AddMockedService<IIssueService>()
             .AddMockedService<IIssueCreateService>()
             .AddMockedService<IIssuePostPlanService>()

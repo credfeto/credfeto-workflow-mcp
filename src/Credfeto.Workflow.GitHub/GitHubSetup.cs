@@ -231,7 +231,8 @@ public static class GitHubSetup
         return services
             .AddSingleton<IWorkflowBoardResolver, WorkflowBoardResolver>()
             .AddSingleton<IWorkflowBoardReader, WorkflowBoardReader>()
-            .AddSingleton<IWorkflowStatusHistoryReader, WorkflowStatusHistoryReader>();
+            .AddSingleton<IWorkflowStatusHistoryReader, WorkflowStatusHistoryReader>()
+            .AddSingleton<IWorkflowBoardOperations, WorkflowBoardOperations>();
     }
 
     private static IServiceCollection AddDependabotServices(this IServiceCollection services)
