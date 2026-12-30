@@ -92,7 +92,7 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
 
         if (read.State is not { } state)
         {
-            return NotArmed(request: request, reason: "could not read the pull request");
+            return NotArmedResult(request: request, reason: "could not read the pull request");
         }
 
         string? rule = await this.CheckAsync(request: request, state: state, cancellationToken: cancellationToken);
@@ -109,7 +109,7 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
 
         if (mergeState is null)
         {
-            return NotArmed(request: request, reason: "could not read the merge state");
+            return NotArmedResult(request: request, reason: "could not read the merge state");
         }
 
         // The checks were judged for the expected head, so a push since then refuses rather than merges it unseen
@@ -187,7 +187,9 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
 
         if (queue && mergeState.IsInMergeQueue is true)
         {
-            return ValueTask.FromResult(Done(target: target, outcome: PrAutoMergeOutcome.Queued, queue: true));
+            PrAutoMergeResult queued = Done(target: target, outcome: PrAutoMergeOutcome.Queued, queue: true);
+
+            return ValueTask.FromResult(queued);
         }
 
         switch (mergeState.MergeStateStatus)
@@ -207,11 +209,9 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
                     : this.MergeAsync(target: target, cancellationToken: cancellationToken);
             default:
                 // GitHub reports UNKNOWN while it works the state out, which a later call will find
-                return ValueTask.FromResult(
-                    NotArmed(
-                        request: target.Request,
-                        reason: "GitHub has not worked out the merge state yet; try again"
-                    )
+                return NotArmedAsync(
+                    request: target.Request,
+                    reason: "GitHub has not worked out the merge state yet; try again"
                 );
         }
 
@@ -227,9 +227,7 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
         // A queue branch takes its pull requests through auto-merge whatever the repository setting says
         if (!queue && target.MergeState.Repository?.AutoMergeAllowed is false)
         {
-            return ValueTask.FromResult(
-                NotArmed(request: target.Request, reason: "the repository does not allow auto-merge")
-            );
+            return NotArmedAsync(request: target.Request, reason: "the repository does not allow auto-merge");
         }
 
         return WriteAsync(
@@ -306,7 +304,7 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
 
         if (!PullRequestWriteSteps.MayHaveBeenWritten(failure.Exception))
         {
-            return NotArmed(request: request, reason: $"step failed: {failure.Step} ({reason})");
+            return NotArmedResult(request: request, reason: $"step failed: {failure.Step} ({reason})");
         }
 
         return Result(
@@ -331,7 +329,14 @@ public sealed class PrAutoMergeService : IPrAutoMergeService
         };
     }
 
-    private static PrAutoMergeResult NotArmed(AutoMergeRequest request, string reason)
+    private static ValueTask<PrAutoMergeResult> NotArmedAsync(AutoMergeRequest request, string reason)
+    {
+        PrAutoMergeResult notArmed = NotArmedResult(request: request, reason: reason);
+
+        return ValueTask.FromResult(notArmed);
+    }
+
+    private static PrAutoMergeResult NotArmedResult(AutoMergeRequest request, string reason)
     {
         return Result(outcome: PrAutoMergeOutcome.NotArmed, message: $"{request.Reference} was not armed: {reason}");
     }
