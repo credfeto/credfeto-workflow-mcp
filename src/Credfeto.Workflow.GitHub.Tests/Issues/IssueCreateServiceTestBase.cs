@@ -131,24 +131,7 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
         bool assignSelf = false
     )
     {
-        GitHubRestClient rest = new(
-            httpClientFactory: MockHttpClientFactoryCreateClient(upstream),
-            options: GitHubOptionsWith(),
-            logger: this.GetTypedLogger<GitHubRestClient>()
-        );
-
-        IssueCreateService service = new(
-            restClient: rest,
-            leakChecker: this.LeakChecker,
-            boardResolver: this.BoardResolver,
-            statusResolver: this.StatusResolver,
-            boardWriter: this.BoardWriter,
-            boardFallbackWriter: this.BoardFallbackWriter,
-            labelFallbackWriter: this.LabelFallbackWriter,
-            labelEnsurer: new RepositoryLabelEnsurer(restClient: rest, boardLabelCreator: this.BoardLabelCreator)
-        );
-
-        return service
+        return this.CreateService(upstream)
             .CreateAsync(
                 repository: repository,
                 priority: priority,
@@ -160,6 +143,50 @@ public abstract class IssueCreateServiceTestBase : GitHubClientTestBase
                 cancellationToken: this.CancellationToken()
             )
             .AsTask();
+    }
+
+    private protected Task<IssueCreateResponse> CreateTrackerAsync(
+        RecordingHttpMessageHandler upstream,
+        string repository = REPOSITORY,
+        string title = TITLE,
+        string body = BODY,
+        IReadOnlyList<string>? labels = null,
+        IReadOnlyList<string>? assignees = null,
+        bool assignSelf = false
+    )
+    {
+        return this.CreateService(upstream)
+            .CreateTrackerAsync(
+                repository: repository,
+                title: title,
+                body: body,
+                labels: labels,
+                assignees: assignees,
+                assignSelf: assignSelf,
+                cancellationToken: this.CancellationToken()
+            )
+            .AsTask();
+    }
+
+    private IssueCreateService CreateService(RecordingHttpMessageHandler upstream)
+    {
+        GitHubRestClient rest = new(
+            httpClientFactory: MockHttpClientFactoryCreateClient(upstream),
+            options: GitHubOptionsWith(),
+            logger: this.GetTypedLogger<GitHubRestClient>()
+        );
+
+        return new(
+            restClient: rest,
+            leakChecker: this.LeakChecker,
+            boardResolver: this.BoardResolver,
+            statusResolver: this.StatusResolver,
+            boardWriter: this.BoardWriter,
+            boardFallbackWriter: this.BoardFallbackWriter,
+            labelFallbackWriter: this.LabelFallbackWriter,
+            labelEnsurer: new RepositoryLabelEnsurer(restClient: rest, boardLabelCreator: this.BoardLabelCreator),
+            labelList: new LabelListService(restClient: rest)
+        );
     }
 
     protected Task ReceivedBoardWriteAsync(string owner, string repo, int number)

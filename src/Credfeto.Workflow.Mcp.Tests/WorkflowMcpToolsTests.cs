@@ -1266,6 +1266,114 @@ public sealed class WorkflowMcpToolsTests : TestBase
     }
 
     [Fact]
+    public async Task IssueCreateTrackerReturnsWhatTheServiceCreatedAsync()
+    {
+        IssueCreateResponse expected = new(
+            Url: new Uri("https://github.com/" + REPOSITORY + "/issues/92"),
+            Note: "the label 'custom' was not applied to https://github.com/" + REPOSITORY + "/issues/92"
+        );
+        string[] labels = ["Bug", "custom"];
+        string[] assignees = ["octocat"];
+        this._issueCreateService.CreateTrackerAsync(
+                repository: REPOSITORY,
+                title: ISSUE_TITLE,
+                body: ISSUE_BODY,
+                labels: labels,
+                assignees: assignees,
+                assignSelf: true,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(expected);
+
+        IssueCreateResponse actual = await WorkflowMcpTools.IssueCreateTrackerAsync(
+            repo: REPOSITORY,
+            title: ISSUE_TITLE,
+            body: ISSUE_BODY,
+            service: this._issueCreateService,
+            labels: labels,
+            assignees: assignees,
+            assignSelf: true,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Same(expected: expected, actual: actual);
+        await this
+            ._issueCreateService.DidNotReceiveWithAnyArgs()
+            .CreateAsync(
+                repository: default!,
+                priority: default!,
+                title: default!,
+                body: default!,
+                labels: default,
+                assignees: default,
+                assignSelf: default,
+                cancellationToken: this.CancellationToken()
+            );
+    }
+
+    [Fact]
+    public async Task IssueCreateTrackerPassesNoLabelsOrAssigneesWhenNoneAreGivenAsync()
+    {
+        IssueCreateResponse expected = new(Url: new Uri("https://github.com/" + REPOSITORY + "/issues/93"), Note: null);
+        this.IssueCreateTrackerServiceCallAsync().Returns(expected);
+
+        IssueCreateResponse actual = await this.IssueCreateTrackerAsync();
+
+        Assert.Same(expected: expected, actual: actual);
+    }
+
+    [Fact]
+    public async Task IssueCreateTrackerFailuresAreReportedToTheCallerAsync()
+    {
+        foreach (Exception failure in IssueCreateFailures())
+        {
+            this.IssueCreateTrackerServiceCallAsync().ThrowsAsync(failure);
+
+            McpException exception = await Assert.ThrowsAsync<McpException>(this.IssueCreateTrackerAsync);
+
+            Assert.Equal(expected: failure.Message, actual: exception.Message);
+            Assert.Same(expected: failure, actual: exception.InnerException);
+        }
+    }
+
+    [Fact]
+    public async Task IssueCreateTrackerOtherFailuresAreNotReportedToTheCallerAsync()
+    {
+        GitHubInvalidResponseException failure = new("upstream detail");
+        this.IssueCreateTrackerServiceCallAsync().ThrowsAsync(failure);
+
+        GitHubInvalidResponseException exception = await Assert.ThrowsAsync<GitHubInvalidResponseException>(
+            this.IssueCreateTrackerAsync
+        );
+
+        Assert.Same(expected: failure, actual: exception);
+    }
+
+    private ValueTask<IssueCreateResponse> IssueCreateTrackerServiceCallAsync()
+    {
+        return this._issueCreateService.CreateTrackerAsync(
+            repository: REPOSITORY,
+            title: ISSUE_TITLE,
+            body: ISSUE_BODY,
+            labels: null,
+            assignees: null,
+            assignSelf: false,
+            cancellationToken: Arg.Any<CancellationToken>()
+        );
+    }
+
+    private Task<IssueCreateResponse> IssueCreateTrackerAsync()
+    {
+        return WorkflowMcpTools.IssueCreateTrackerAsync(
+            repo: REPOSITORY,
+            title: ISSUE_TITLE,
+            body: ISSUE_BODY,
+            service: this._issueCreateService,
+            cancellationToken: this.CancellationToken()
+        );
+    }
+
+    [Fact]
     public async Task IssueEditReturnsWhatTheServiceAnsweredAsync()
     {
         IssueEditResult expected = new(
@@ -1361,11 +1469,37 @@ public sealed class WorkflowMcpToolsTests : TestBase
                 text: SEARCH_TEXT,
                 state: IssueSearchState.OPEN,
                 limit: 30,
+                titleOnly: false,
                 cancellationToken: Arg.Any<CancellationToken>()
             )
             .Returns(expected);
 
         IssueSearchResult actual = await this.IssueSearchAsync();
+
+        Assert.Same(expected: expected, actual: actual);
+    }
+
+    [Fact]
+    public async Task IssueSearchPassesTitleOnlyAsync()
+    {
+        IssueSearchResult expected = SearchResult();
+        this._issueSearchService.SearchAsync(
+                repository: REPOSITORY,
+                text: SEARCH_TEXT,
+                state: IssueSearchState.OPEN,
+                limit: 30,
+                titleOnly: true,
+                cancellationToken: Arg.Any<CancellationToken>()
+            )
+            .Returns(expected);
+
+        IssueSearchResult actual = await WorkflowMcpTools.IssueSearchAsync(
+            repo: REPOSITORY,
+            text: SEARCH_TEXT,
+            service: this._issueSearchService,
+            titleOnly: true,
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Same(expected: expected, actual: actual);
     }
@@ -1382,6 +1516,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
                 text: SEARCH_TEXT,
                 state: expectedState,
                 limit: 5,
+                titleOnly: false,
                 cancellationToken: Arg.Any<CancellationToken>()
             )
             .Returns(expected);
@@ -1472,6 +1607,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
                 text: SEARCH_TEXT,
                 state: IssueSearchState.OPEN,
                 limit: 30,
+                titleOnly: false,
                 cancellationToken: Arg.Any<CancellationToken>()
             )
             .ThrowsAsync(failure);

@@ -85,7 +85,8 @@ public sealed class IssueSearchServiceTests : GitHubClientTestBase
         string text = "crash",
         IssueSearchState state = IssueSearchState.OPEN,
         int limit = LIMIT,
-        string repository = REPOSITORY
+        string repository = REPOSITORY,
+        bool titleOnly = false
     )
     {
         return await this.CreateService(upstream)
@@ -94,6 +95,7 @@ public sealed class IssueSearchServiceTests : GitHubClientTestBase
                 text: text,
                 state: state,
                 limit: limit,
+                titleOnly: titleOnly,
                 cancellationToken: this.CancellationToken()
             );
     }
@@ -127,6 +129,23 @@ public sealed class IssueSearchServiceTests : GitHubClientTestBase
         RecordedRequest request = Assert.Single(upstream.Requests);
         Assert.Equal(expected: HttpMethod.Get, actual: request.Method);
         Assert.Equal(expected: SearchUri(query: query, perPage: LIMIT + 1), actual: request.RequestUri);
+    }
+
+    [Fact]
+    public async Task TitleOnlySearchesOnlyTheTitlesAsync()
+    {
+        using RecordingHttpMessageHandler upstream = new(_ => Responses.Json(Page(Item(1))));
+
+        _ = await this.SearchAsync(upstream: upstream, titleOnly: true);
+
+        RecordedRequest request = Assert.Single(upstream.Requests);
+        Assert.Equal(
+            expected: SearchUri(
+                query: "in:title crash repo:credfeto/credfeto-workflow-mcp type:issue state:open",
+                perPage: LIMIT + 1
+            ),
+            actual: request.RequestUri
+        );
     }
 
     [Fact]

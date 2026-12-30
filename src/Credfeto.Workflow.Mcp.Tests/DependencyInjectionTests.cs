@@ -24,6 +24,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "issue_add_sub_issue",
         "issue_block",
         "issue_create",
+        "issue_create_tracker",
         "issue_edit",
         "issue_export",
         "issue_list",
@@ -424,11 +425,11 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void IssueSearchTakesRepoAndTextAndOptionalStateAndLimit()
+    public void IssueSearchTakesRepoAndTextAndOptionalStateLimitAndTitleOnly()
     {
         JsonElement schema = this.GetTool("issue_search").ProtocolTool.InputSchema;
 
-        Assert.Equal(expected: ["limit", "repo", "state", "text"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["limit", "repo", "state", "text", "titleOnly"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["repo", "text"], actual: RequiredNames(schema));
     }
 
@@ -841,6 +842,34 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void IssueCreateTrackerTakesRepoTitleBodyAndOptionalLabelsAndAssigneesButNoPriority()
+    {
+        JsonElement schema = this.GetTool("issue_create_tracker").ProtocolTool.InputSchema;
+
+        Assert.Equal(
+            expected: ["assignSelf", "assignees", "body", "labels", "repo", "title"],
+            actual: PropertyNames(schema)
+        );
+        Assert.Equal(expected: ["body", "repo", "title"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void IssueCreateTrackerIsANonIdempotentNonDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("issue_create_tracker");
+
+        Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "issue_create_tracker writes an issue");
+        Assert.False(
+            tool.ProtocolTool.Annotations?.DestructiveHint,
+            userMessage: "issue_create_tracker is not destructive"
+        );
+        Assert.False(
+            tool.ProtocolTool.Annotations?.IdempotentHint,
+            userMessage: "issue_create_tracker is not idempotent"
+        );
+    }
+
+    [Fact]
     public void IssuePostPlanTakesRepoIssueAndBody()
     {
         JsonElement schema = this.GetTool("issue_post_plan").ProtocolTool.InputSchema;
@@ -1178,7 +1207,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             expected:
             [
                 "Missing required parameter text",
-                "Unknown parameter query; this tool takes: limit, repo, state, text",
+                "Unknown parameter query; this tool takes: limit, repo, state, text, titleOnly",
             ],
             actual: catalog.ProblemsWith(name: "issue_search", argumentNames: ["repo", "query"])
         );
