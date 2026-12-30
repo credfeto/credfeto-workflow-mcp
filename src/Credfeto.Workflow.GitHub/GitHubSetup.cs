@@ -259,11 +259,18 @@ public static class GitHubSetup
             .AddSingleton<IPrReplyService, PrReplyService>()
             .AddSingleton<IPrReviewCommentService, PrReviewCommentService>()
             .AddSingleton<IPrDiffService, PrDiffService>()
-            .AddSingleton<IPrFinaliseDependencyService, PrFinaliseDependencyService>()
-            .AddSingleton<IPrHandOffService, PrHandOffService>()
-            .AddSingleton<IPrTakeBackService, PrTakeBackService>()
+            .AddPullRequestMergeServices()
             .AddSingleton<IPrEditService, PrEditService>()
             .AddSingleton<IPrSyncLabelsService, PrSyncLabelsService>();
+    }
+
+    private static IServiceCollection AddPullRequestMergeServices(this IServiceCollection services)
+    {
+        return services
+            .AddSingleton<IPrFinaliseDependencyService, PrFinaliseDependencyService>()
+            .AddSingleton<IPrAutoMergeService, PrAutoMergeService>()
+            .AddSingleton<IPrHandOffService, PrHandOffService>()
+            .AddSingleton<IPrTakeBackService, PrTakeBackService>();
     }
 
     private static IServiceCollection AddPullRequestStatusServices(this IServiceCollection services)

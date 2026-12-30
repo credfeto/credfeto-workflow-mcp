@@ -2317,6 +2317,46 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    // Idempotent: a pull request already queued is left as it is, and auto-merge is turned on for the same head
+    [McpServerTool(
+        Name = "pr_auto_merge",
+        Title = "Pull request auto-merge",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true
+    )]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Merges a pull request pinned to the head SHA given, as the repository requires: on a merge queue branch it joins the queue when it can merge now and has auto-merge turned on otherwise; on any other branch it is merged at once as a merge commit when it can merge now and has auto-merge turned on otherwise. Never changes the title, description, labels or Workflow board and posts no comment. Refuses before writing anything when the head is not the one given, it is closed, a draft, has a Blocked or On Hold label, has merge conflicts or any required check on that head has not passed. Returns Merged, Queued or AutoMergeOn with the head and whether a merge queue is used, Refused with the rule, NotFound, NotArmed with the reason, or MayHaveBeenWritten"
+    )]
+    public static async Task<PrAutoMergeResult> PrAutoMergeAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The pull request number")] int pr,
+        [Description(
+            "The full 40 character head commit SHA the checks were judged for; refused when the head has moved"
+        )]
+            string headSha,
+        IPrAutoMergeService service,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await service.EnableAsync(
+                repository: repo,
+                pullRequest: pr,
+                expectedHeadSha: headSha,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception) when (IsPrFinaliseDependencyError(exception))
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     // Not idempotent: every successful call posts a new comment
     [McpServerTool(
         Name = "pr_take_back",

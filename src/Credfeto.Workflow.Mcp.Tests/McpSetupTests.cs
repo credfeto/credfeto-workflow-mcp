@@ -92,6 +92,7 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IPrEditService>()
             .AddMockedService<IPrSyncLabelsService>()
             .AddMockedService<IPrFinaliseDependencyService>()
+            .AddMockedService<IPrAutoMergeService>()
             .AddMockedService<IPrHandOffService>()
             .AddMockedService<IPrTakeBackService>()
             .AddMockedService<IPrReplyService>()
