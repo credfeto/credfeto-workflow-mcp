@@ -1488,6 +1488,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IClosingIssueLabelsService>()
             .AddMockedService<IWorkflowStatusCheckService>()
             .AddMockedService<IWorkflowStatusSetService>()
+            .AddMockedService<IReopenedBoardStatus>()
             .AddMockedService<IPrStatusService>()
             .AddMockedService<IPrReadyAtService>()
             .AddMockedService<IPrAutoMergeAtService>()
