@@ -271,6 +271,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void PrAutoMergeServiceShouldBeRegistered()
+    {
+        this.RequireService<IPrAutoMergeService>();
+    }
+
+    [Fact]
+    public void PrAutoMergeServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IPrAutoMergeService, PrAutoMergeService>();
+    }
+
+    [Fact]
     public void PrTakeBackServiceShouldBeRegistered()
     {
         this.RequireService<IPrTakeBackService>();
