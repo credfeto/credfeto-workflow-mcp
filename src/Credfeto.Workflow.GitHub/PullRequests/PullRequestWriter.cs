@@ -27,6 +27,14 @@ internal static partial class PullRequestWriter
     private const string ENABLE_AUTO_MERGE_MUTATION =
         "mutation($p:ID!,$h:GitObjectID!){enablePullRequestAutoMerge(input:{pullRequestId:$p,mergeMethod:MERGE,expectedHeadOid:$h}){pullRequest{autoMergeRequest{enabledAt}}}}";
 
+    // GitHub refuses the merge unless the head is still the one given, so a later push is never merged unseen
+    private const string MERGE_MUTATION =
+        "mutation($p:ID!,$h:GitObjectID!){mergePullRequest(input:{pullRequestId:$p,mergeMethod:MERGE,expectedHeadOid:$h}){pullRequest{merged}}}";
+
+    // A merge queue picks its own merge method, so none is given
+    private const string ENQUEUE_MUTATION =
+        "mutation($p:ID!,$h:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$p,expectedHeadOid:$h}){mergeQueueEntry{id}}}";
+
     private const string DISABLE_AUTO_MERGE_MUTATION =
         "mutation($p:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$p}){pullRequest{autoMergeRequest{enabledAt}}}}";
 
@@ -122,9 +130,11 @@ internal static partial class PullRequestWriter
         CancellationToken cancellationToken
     )
     {
+        AutoMergeMutationVariables variables = new(PullRequest: pullRequestNodeId, HeadSha: headSha);
+
         AutoMergeMutationData data = await graphQlClient.ExecuteAsync(
             query: ENABLE_AUTO_MERGE_MUTATION,
-            variables: new AutoMergeMutationVariables(PullRequest: pullRequestNodeId, HeadSha: headSha),
+            variables: variables,
             variablesTypeInfo: GitHubJsonContext.Default.AutoMergeMutationVariables,
             dataTypeInfo: GitHubJsonContext.Default.AutoMergeMutationData,
             cancellationToken: cancellationToken
@@ -133,6 +143,52 @@ internal static partial class PullRequestWriter
         if (data.EnablePullRequestAutoMerge?.PullRequest?.AutoMergeRequest is null)
         {
             throw new GitHubInvalidResponseException("GitHub did not confirm auto-merge is on");
+        }
+    }
+
+    public static async ValueTask MergeAsync(
+        IGitHubGraphQlClient graphQlClient,
+        string pullRequestNodeId,
+        string headSha,
+        CancellationToken cancellationToken
+    )
+    {
+        AutoMergeMutationVariables variables = new(PullRequest: pullRequestNodeId, HeadSha: headSha);
+
+        MergeMutationData data = await graphQlClient.ExecuteAsync(
+            query: MERGE_MUTATION,
+            variables: variables,
+            variablesTypeInfo: GitHubJsonContext.Default.AutoMergeMutationVariables,
+            dataTypeInfo: GitHubJsonContext.Default.MergeMutationData,
+            cancellationToken: cancellationToken
+        );
+
+        if (data.MergePullRequest?.PullRequest?.Merged is not true)
+        {
+            throw new GitHubInvalidResponseException("GitHub did not confirm the pull request was merged");
+        }
+    }
+
+    public static async ValueTask EnqueueAsync(
+        IGitHubGraphQlClient graphQlClient,
+        string pullRequestNodeId,
+        string headSha,
+        CancellationToken cancellationToken
+    )
+    {
+        AutoMergeMutationVariables variables = new(PullRequest: pullRequestNodeId, HeadSha: headSha);
+
+        EnqueueMutationData data = await graphQlClient.ExecuteAsync(
+            query: ENQUEUE_MUTATION,
+            variables: variables,
+            variablesTypeInfo: GitHubJsonContext.Default.AutoMergeMutationVariables,
+            dataTypeInfo: GitHubJsonContext.Default.EnqueueMutationData,
+            cancellationToken: cancellationToken
+        );
+
+        if (data.EnqueuePullRequest?.MergeQueueEntry is null)
+        {
+            throw new GitHubInvalidResponseException("GitHub did not confirm the pull request joined the merge queue");
         }
     }
 

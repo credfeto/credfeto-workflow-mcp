@@ -21,6 +21,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
 {
     private const string REPOSITORY = "credfeto/credfeto-workflow-mcp";
     private const int PULL_REQUEST = 41;
+    private const string AUTO_MERGE_HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
 
     private const int ISSUE = 16;
 
@@ -65,6 +66,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
     private readonly IPrCreateService _prCreateService;
     private readonly IPrDiffService _prDiffService;
     private readonly IPrEditService _prEditService;
+    private readonly IPrAutoMergeService _prAutoMergeService;
     private readonly IPrFinaliseDependencyService _prFinaliseDependencyService;
     private readonly IPrHandOffService _prHandOffService;
     private readonly IPrReplyService _prReplyService;
@@ -97,6 +99,7 @@ public sealed class WorkflowMcpToolsTests : TestBase
         this._prDiffService = GetSubstitute<IPrDiffService>();
         this._prEditService = GetSubstitute<IPrEditService>();
         this._prFinaliseDependencyService = GetSubstitute<IPrFinaliseDependencyService>();
+        this._prAutoMergeService = GetSubstitute<IPrAutoMergeService>();
         this._prHandOffService = GetSubstitute<IPrHandOffService>();
         this._prReplyService = GetSubstitute<IPrReplyService>();
         this._prTakeBackService = GetSubstitute<IPrTakeBackService>();
@@ -2357,6 +2360,72 @@ public sealed class WorkflowMcpToolsTests : TestBase
             repo: REPOSITORY,
             pr: PULL_REQUEST,
             service: this._prFinaliseDependencyService,
+            cancellationToken: this.CancellationToken()
+        );
+    }
+
+    [Fact]
+    public async Task PrAutoMergeReturnsWhatTheServiceAnsweredAsync()
+    {
+        PrAutoMergeResult expected = new(
+            Outcome: PrAutoMergeOutcome.Queued,
+            Message: REPOSITORY + "#41 is in the merge queue at " + AUTO_MERGE_HEAD_SHA,
+            HeadSha: AUTO_MERGE_HEAD_SHA,
+            MergeQueue: true,
+            Rule: null
+        );
+        this.PrAutoMergeServiceCallAsync().Returns(expected);
+
+        PrAutoMergeResult actual = await this.PrAutoMergeAsync();
+
+        Assert.Same(expected: expected, actual: actual);
+    }
+
+    [Fact]
+    public async Task PrAutoMergeValidationFailuresAreReportedToTheCallerAsync()
+    {
+        ParameterValidationException failure = ParameterValidationException.For(
+            parameterName: "headSha",
+            rule: "must be a commit SHA"
+        );
+        this.PrAutoMergeServiceCallAsync().ThrowsAsync(failure);
+
+        McpException exception = await Assert.ThrowsAsync<McpException>(this.PrAutoMergeAsync);
+
+        Assert.Equal(expected: failure.Message, actual: exception.Message);
+        Assert.Same(expected: failure, actual: exception.InnerException);
+    }
+
+    [Fact]
+    public async Task PrAutoMergeOtherFailuresAreNotReportedToTheCallerAsync()
+    {
+        GitHubInvalidResponseException failure = new("upstream detail");
+        this.PrAutoMergeServiceCallAsync().ThrowsAsync(failure);
+
+        GitHubInvalidResponseException exception = await Assert.ThrowsAsync<GitHubInvalidResponseException>(
+            this.PrAutoMergeAsync
+        );
+
+        Assert.Same(expected: failure, actual: exception);
+    }
+
+    private ValueTask<PrAutoMergeResult> PrAutoMergeServiceCallAsync()
+    {
+        return this._prAutoMergeService.EnableAsync(
+            repository: REPOSITORY,
+            pullRequest: PULL_REQUEST,
+            expectedHeadSha: AUTO_MERGE_HEAD_SHA,
+            cancellationToken: Arg.Any<CancellationToken>()
+        );
+    }
+
+    private Task<PrAutoMergeResult> PrAutoMergeAsync()
+    {
+        return WorkflowMcpTools.PrAutoMergeAsync(
+            repo: REPOSITORY,
+            pr: PULL_REQUEST,
+            headSha: AUTO_MERGE_HEAD_SHA,
+            service: this._prAutoMergeService,
             cancellationToken: this.CancellationToken()
         );
     }

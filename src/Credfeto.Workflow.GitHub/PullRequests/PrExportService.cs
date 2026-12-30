@@ -98,9 +98,11 @@ public sealed class PrExportService : IPrExportService
 
         try
         {
+            PrExportAutoMergeQueryVariables variables = new(Owner: owner, Name: name, Number: pullRequest);
+
             PrExportAutoMergeQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: AUTO_MERGE_QUERY,
-                variables: new PrExportAutoMergeQueryVariables(Owner: owner, Name: name, Number: pullRequest),
+                variables: variables,
                 variablesTypeInfo: GitHubJsonContext.Default.PrExportAutoMergeQueryVariables,
                 dataTypeInfo: GitHubJsonContext.Default.PrExportAutoMergeQueryData,
                 cancellationToken: cancellationToken

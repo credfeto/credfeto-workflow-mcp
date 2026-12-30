@@ -121,9 +121,11 @@ public sealed class RepositoryListService : IRepositoryListService
 
         for (int page = 0; page < MAX_PAGES; ++page)
         {
+            RepositoryListQueryVariables variables = new(Owner: validOwner, After: after, Archived: archived);
+
             RepositoryListQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: REPOSITORIES_QUERY,
-                variables: new RepositoryListQueryVariables(Owner: validOwner, After: after, Archived: archived),
+                variables: variables,
                 variablesTypeInfo: GitHubJsonContext.Default.RepositoryListQueryVariables,
                 dataTypeInfo: GitHubJsonContext.Default.RepositoryListQueryData,
                 cancellationToken: cancellationToken

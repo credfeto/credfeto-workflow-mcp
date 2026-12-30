@@ -89,9 +89,11 @@ public sealed partial class ClosingIssueLabelsService : IClosingIssueLabelsServi
 
         for (int page = 0; page < MAX_PAGES; ++page)
         {
+            ClosingIssuesQueryVariables variables = new(Owner: owner, Name: name, Number: pullRequest, After: after);
+
             ClosingIssuesQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: CLOSING_ISSUES_QUERY,
-                variables: new ClosingIssuesQueryVariables(Owner: owner, Name: name, Number: pullRequest, After: after),
+                variables: variables,
                 variablesTypeInfo: GitHubJsonContext.Default.ClosingIssuesQueryVariables,
                 dataTypeInfo: GitHubJsonContext.Default.ClosingIssuesQueryData,
                 cancellationToken: cancellationToken

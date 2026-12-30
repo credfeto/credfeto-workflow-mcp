@@ -109,9 +109,11 @@ public sealed partial class WorkflowBoardResolver : IWorkflowBoardResolver
 
         for (int page = 0; page < MAX_PAGES; ++page)
         {
+            ProjectsQueryVariables variables = new(Owner: owner, Name: name, After: after);
+
             ProjectsQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: PROJECTS_QUERY,
-                variables: new ProjectsQueryVariables(Owner: owner, Name: name, After: after),
+                variables: variables,
                 variablesTypeInfo: GitHubJsonContext.Default.ProjectsQueryVariables,
                 dataTypeInfo: GitHubJsonContext.Default.ProjectsQueryData,
                 cancellationToken: cancellationToken
