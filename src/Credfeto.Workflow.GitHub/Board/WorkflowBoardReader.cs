@@ -123,9 +123,11 @@ public sealed class WorkflowBoardReader : IWorkflowBoardReader
         CancellationToken cancellationToken
     )
     {
+        StatusQueryVariables variables = new(Owner: owner, Name: repo, Number: number);
+
         StatusQueryData data = await this._graphQlClient.ExecuteAsync(
             query: kind == WorkItemKind.PULL_REQUEST ? PULL_REQUEST_STATUS_QUERY : ISSUE_STATUS_QUERY,
-            variables: new StatusQueryVariables(Owner: owner, Name: repo, Number: number),
+            variables: variables,
             variablesTypeInfo: GitHubJsonContext.Default.StatusQueryVariables,
             dataTypeInfo: GitHubJsonContext.Default.StatusQueryData,
             cancellationToken: cancellationToken
@@ -282,9 +284,11 @@ public sealed class WorkflowBoardReader : IWorkflowBoardReader
 
         for (int page = 0; page < MAX_PAGES; ++page)
         {
+            BoardItemsQueryVariables variables = new(Project: project.ProjectNodeId, After: after);
+
             BoardItemsQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: BOARD_ITEMS_QUERY,
-                variables: new BoardItemsQueryVariables(Project: project.ProjectNodeId, After: after),
+                variables: variables,
                 variablesTypeInfo: GitHubJsonContext.Default.BoardItemsQueryVariables,
                 dataTypeInfo: GitHubJsonContext.Default.BoardItemsQueryData,
                 cancellationToken: cancellationToken

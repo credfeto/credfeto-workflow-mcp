@@ -213,9 +213,11 @@ public sealed class BoardFallbackWriter : IBoardFallbackWriter
         CancellationToken cancellationToken
     )
     {
+        AddItemMutationVariables variables = new(Project: project.ProjectNodeId, Content: contentNodeId);
+
         AddItemMutationData data = await this._graphQlClient.ExecuteAsync(
             query: BoardMutations.ADD_ITEM,
-            variables: new AddItemMutationVariables(Project: project.ProjectNodeId, Content: contentNodeId),
+            variables: variables,
             variablesTypeInfo: GitHubJsonContext.Default.AddItemMutationVariables,
             dataTypeInfo: GitHubJsonContext.Default.AddItemMutationData,
             cancellationToken: cancellationToken

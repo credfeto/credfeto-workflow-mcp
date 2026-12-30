@@ -138,9 +138,11 @@ public sealed class BoardWriter : IBoardWriter
         {
             string contentId = await this.ReadContentIdAsync(request: request, cancellationToken: cancellationToken);
 
+            AddItemMutationVariables variables = new(Project: request.Project.ProjectNodeId, Content: contentId);
+
             AddItemMutationData data = await this._graphQlClient.ExecuteAsync(
                 query: BoardMutations.ADD_ITEM,
-                variables: new AddItemMutationVariables(Project: request.Project.ProjectNodeId, Content: contentId),
+                variables: variables,
                 variablesTypeInfo: GitHubJsonContext.Default.AddItemMutationVariables,
                 dataTypeInfo: GitHubJsonContext.Default.AddItemMutationData,
                 cancellationToken: cancellationToken
@@ -173,9 +175,11 @@ public sealed class BoardWriter : IBoardWriter
 
     private async ValueTask<string> ReadContentIdAsync(BoardWriteRequest request, CancellationToken cancellationToken)
     {
+        StatusQueryVariables variables = new(Owner: request.Owner, Name: request.Repo, Number: request.Number);
+
         NodeIdQueryData data = await this._graphQlClient.ExecuteAsync(
             query: request.Kind == WorkItemKind.PULL_REQUEST ? PULL_REQUEST_NODE_ID_QUERY : ISSUE_NODE_ID_QUERY,
-            variables: new StatusQueryVariables(Owner: request.Owner, Name: request.Repo, Number: request.Number),
+            variables: variables,
             variablesTypeInfo: GitHubJsonContext.Default.StatusQueryVariables,
             dataTypeInfo: GitHubJsonContext.Default.NodeIdQueryData,
             cancellationToken: cancellationToken

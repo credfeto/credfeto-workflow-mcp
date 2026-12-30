@@ -68,7 +68,9 @@ public sealed class WorkflowRunService : IWorkflowRunService
 
         if (ReadInputs(inputs: inputs, values: values) is { } problem)
         {
-            return ValueTask.FromResult(InvalidInput(workflow: workflow, gitRef: validRef, message: problem));
+            WorkflowRunResult invalid = InvalidInput(workflow: workflow, gitRef: validRef, message: problem);
+
+            return ValueTask.FromResult(invalid);
         }
 
         return this.RunOrFailAsync(
