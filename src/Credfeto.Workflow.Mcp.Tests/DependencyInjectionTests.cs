@@ -25,6 +25,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "issue_block",
         "issue_create",
         "issue_edit",
+        "issue_export",
         "issue_list",
         "issue_plan_approval",
         "issue_plan_status",
@@ -165,6 +166,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("issue_reopen")]
     [InlineData("label_create")]
     [InlineData("pr_view")]
+    [InlineData("pr_export")]
     [InlineData("run_list")]
     [InlineData("release_list")]
     [InlineData("repo_list")]
@@ -230,6 +232,8 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("pr_checks_wait")]
     [InlineData("pr_post_merge_runs")]
     [InlineData("pr_status")]
+    [InlineData("pr_export")]
+    [InlineData("issue_export")]
     [InlineData("workflow_status_check")]
     [InlineData("workflow_board_items")]
     [InlineData("workflow_status_history")]
@@ -294,6 +298,24 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
 
         Assert.Equal(expected: ["author", "comments", "issue", "repo", "since"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void IssueExportTakesRepoAndIssue()
+    {
+        JsonElement schema = this.GetTool("issue_export").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["issue", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["issue", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void PrExportTakesRepoAndPr()
+    {
+        JsonElement schema = this.GetTool("pr_export").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
     }
 
     [Fact]
@@ -1431,6 +1453,8 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IRepoForkService>()
             .AddMockedService<IRepoSyncService>()
             .AddMockedService<IRepoInvitationService>()
-            .AddMockedService<IForkPrCreateService>();
+            .AddMockedService<IForkPrCreateService>()
+            .AddMockedService<IIssueExportService>()
+            .AddMockedService<IPrExportService>();
     }
 }

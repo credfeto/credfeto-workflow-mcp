@@ -24,6 +24,9 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - branch_delete tool with safety checks (placeholder, #217)
 - repo_view reports whether a repository allows auto-merge (allowAutoMerge)
 - repo_dependabot_alert_dismiss MCP tool dismisses open Dependabot alerts with a reason - #233
+- pr_export and issue_export MCP tools return every comment, review, check and file - #262
+- Exports list comment author association, review threads, commits and closing issues - #262
+- Exports add a structured autoMergeRequest object alongside the unchanged AutoMerge string - #262
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199

@@ -17,7 +17,7 @@ using Credfeto.Workflow.GitHub.Json;
 
 namespace Credfeto.Workflow.GitHub.Issues;
 
-public sealed partial class IssueService : IIssueService
+public sealed partial class IssueService : IIssueService, IIssueExportService
 {
     private const string OPEN = "OPEN";
 
@@ -65,7 +65,7 @@ public sealed partial class IssueService : IIssueService
         this._leakChecker = leakChecker;
     }
 
-    public async ValueTask<IssueViewResponse> ViewAsync(
+    public ValueTask<IssueViewResponse> ViewAsync(
         string repository,
         int issue,
         bool includeComments,
@@ -85,6 +85,85 @@ public sealed partial class IssueService : IIssueService
         string? validAuthor = Author(author);
         string reference = $"{validRepository}#{issue}";
 
+        return this.ReadIssueAsync(
+            validRepository: validRepository,
+            issue: issue,
+            reference: reference,
+            read: async response =>
+            {
+                IssueViewResponse view = Project(reference: reference, response: response);
+
+                // A comment filter only means anything when comments are returned, so giving one asks for them
+                if (!includeComments && validSince is null && validAuthor is null)
+                {
+                    return view;
+                }
+
+                (IReadOnlyList<IssueViewComment> comments, IssueCommentsSummary summary) =
+                    await this.ReadRecentCommentsAsync(
+                        validRepository: validRepository,
+                        issue: issue,
+                        reference: reference,
+                        response: response,
+                        since: validSince,
+                        author: validAuthor,
+                        cancellationToken: cancellationToken
+                    );
+
+                return view with
+                {
+                    Comments = comments,
+                    CommentsSummary = summary,
+                };
+            },
+            cancellationToken: cancellationToken
+        );
+    }
+
+    public ValueTask<IssueExport> ExportAsync(string repository, int issue, CancellationToken cancellationToken)
+    {
+        string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
+
+        if (issue <= 0)
+        {
+            throw ParameterValidationException.For(parameterName: nameof(issue), rule: "must be above 0");
+        }
+
+        string reference = $"{validRepository}#{issue}";
+
+        return this.ReadIssueAsync(
+            validRepository: validRepository,
+            issue: issue,
+            reference: reference,
+            read: async response =>
+            {
+                IReadOnlyList<IssueCommentResponse?> comments = await this.ReadAllCommentsAsync(
+                    validRepository: validRepository,
+                    issue: issue,
+                    reference: reference,
+                    response: response,
+                    cancellationToken: cancellationToken
+                );
+
+                IssueViewResponse view = Project(reference: reference, response: response);
+                IssueCommentsProjector projector = new(reference);
+                IReadOnlyList<IssueViewComment> projected = projector.ProjectWhole(comments);
+
+                return new IssueExport(Issue: view, Comments: projected);
+            },
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // The issue is read once and handed to the caller's projection, so a view and an export fail the same way
+    private async ValueTask<T> ReadIssueAsync<T>(
+        string validRepository,
+        int issue,
+        string reference,
+        Func<IssueResponse, ValueTask<T>> read,
+        CancellationToken cancellationToken
+    )
+    {
         try
         {
             IssueResponse response = await this._restClient.GetAsync(
@@ -93,30 +172,7 @@ public sealed partial class IssueService : IIssueService
                 cancellationToken: cancellationToken
             );
 
-            IssueViewResponse view = Project(reference: reference, response: response);
-
-            // A comment filter only means anything when comments are returned, so giving one asks for them
-            if (!includeComments && validSince is null && validAuthor is null)
-            {
-                return view;
-            }
-
-            (IReadOnlyList<IssueViewComment> comments, IssueCommentsSummary summary) =
-                await this.ReadRecentCommentsAsync(
-                    validRepository: validRepository,
-                    issue: issue,
-                    reference: reference,
-                    response: response,
-                    since: validSince,
-                    author: validAuthor,
-                    cancellationToken: cancellationToken
-                );
-
-            return view with
-            {
-                Comments = comments,
-                CommentsSummary = summary,
-            };
+            return await read(response);
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
