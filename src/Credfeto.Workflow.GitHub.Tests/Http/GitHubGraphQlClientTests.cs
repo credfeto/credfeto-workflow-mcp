@@ -378,9 +378,11 @@ public sealed class GitHubGraphQlClientTests : GitHubClientTestBase
             logger: this.GetTypedLogger<GitHubGraphQlClient>()
         );
 
+        TestVariables variables = new(Owner: "owner", Number: 42);
+
         return client.ExecuteAsync(
             query: QUERY,
-            variables: new TestVariables(Owner: "owner", Number: 42),
+            variables: variables,
             variablesTypeInfo: TestJsonContext.Default.TestVariables,
             dataTypeInfo: dataTypeInfo,
             cancellationToken: this.CancellationToken()
