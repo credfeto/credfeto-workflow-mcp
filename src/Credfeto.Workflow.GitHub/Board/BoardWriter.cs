@@ -19,10 +19,10 @@ public sealed class BoardWriter : IBoardWriter
     // The GraphQL client surfaces only the error messages, so a stale cached item id is recognised by its message
     private const string STALE_NODE = "Could not resolve to a node";
 
-    private const string ISSUE_NODE_ID_QUERY =
+    internal const string ISSUE_NODE_ID_QUERY =
         "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){item:issue(number:$n){id}}}";
 
-    private const string PULL_REQUEST_NODE_ID_QUERY =
+    internal const string PULL_REQUEST_NODE_ID_QUERY =
         "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){item:pullRequest(number:$n){id}}}";
 
     private readonly IRepositoryProjectCache _cache;

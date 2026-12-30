@@ -96,6 +96,7 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(WorkflowStatusHistoryQueryVariables))]
 [JsonSerializable(typeof(WorkflowStatusHistoryQueryData))]
 [JsonSerializable(typeof(NodeIdQueryData))]
+[JsonSerializable(typeof(ProjectsStatusQueryData))]
 [JsonSerializable(typeof(AddItemMutationVariables))]
 [JsonSerializable(typeof(AddItemMutationData))]
 [JsonSerializable(typeof(UpdateItemMutationVariables))]

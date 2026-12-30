@@ -391,6 +391,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void WorkflowBoardOperationsShouldBeRegistered()
+    {
+        this.RequireService<IWorkflowBoardOperations>();
+    }
+
+    [Fact]
+    public void WorkflowBoardOperationsShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IWorkflowBoardOperations, WorkflowBoardOperations>();
+    }
+
+    [Fact]
     public void LabelListServiceShouldBeRegistered()
     {
         this.RequireService<ILabelListService>();
