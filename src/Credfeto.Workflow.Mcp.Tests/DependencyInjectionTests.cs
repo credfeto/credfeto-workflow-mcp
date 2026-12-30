@@ -1053,6 +1053,28 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
+    public void PrAutoMergeTakesRepoPrAndHeadSha()
+    {
+        JsonElement schema = this.GetTool("pr_auto_merge").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["headSha", "pr", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["headSha", "pr", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void PrAutoMergeIsAnIdempotentNonDestructiveWrite()
+    {
+        McpServerTool tool = this.GetTool("pr_auto_merge");
+
+        Assert.False(tool.ProtocolTool.Annotations?.ReadOnlyHint, userMessage: "pr_auto_merge writes a pull request");
+        Assert.False(tool.ProtocolTool.Annotations?.DestructiveHint, userMessage: "pr_auto_merge is not destructive");
+        Assert.True(
+            tool.ProtocolTool.Annotations?.IdempotentHint,
+            userMessage: "pr_auto_merge repeated changes nothing more"
+        );
+    }
+
+    [Fact]
     public void PrTakeBackTakesRepoPrAndBody()
     {
         JsonElement schema = this.GetTool("pr_take_back").ProtocolTool.InputSchema;
@@ -1450,6 +1472,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IPrEditService>()
             .AddMockedService<IPrSyncLabelsService>()
             .AddMockedService<IPrFinaliseDependencyService>()
+            .AddMockedService<IPrAutoMergeService>()
             .AddMockedService<IPrHandOffService>()
             .AddMockedService<IPrTakeBackService>()
             .AddMockedService<IPrReplyService>()
