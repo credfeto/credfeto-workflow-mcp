@@ -62,6 +62,7 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(PullRequestView))]
 [JsonSerializable(typeof(ReleaseListResponse))]
 [JsonSerializable(typeof(RepoCollaboratorsResponse))]
+[JsonSerializable(typeof(RepoProjectsEnableResult))]
 [JsonSerializable(typeof(RepoProjectsStatusResult))]
 [JsonSerializable(typeof(RepoViewResult))]
 [JsonSerializable(typeof(RepoForkResult))]
@@ -79,7 +80,12 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(WorkflowListResponse))]
 [JsonSerializable(typeof(WorkflowRunResult))]
 [JsonSerializable(typeof(WorkflowBoardItems))]
+[JsonSerializable(typeof(WorkflowFieldSetResult))]
+[JsonSerializable(typeof(WorkflowItemAddResult))]
 [JsonSerializable(typeof(WorkflowNodeIdResult))]
+[JsonSerializable(typeof(WorkflowProjectCreateResult))]
+[JsonSerializable(typeof(WorkflowProjectInviteResult))]
+[JsonSerializable(typeof(WorkflowProjectLinkResult))]
 [JsonSerializable(typeof(WorkflowProjectList))]
 [JsonSerializable(typeof(WorkflowStatusCheckResult))]
 [JsonSerializable(typeof(WorkflowStatusHistoryResult))]
@@ -87,6 +93,7 @@ namespace Credfeto.Workflow.Data.Models.Json;
 [JsonSerializable(typeof(int))]
 [JsonSerializable(typeof(int?))]
 [JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(double?))]
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull

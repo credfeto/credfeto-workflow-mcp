@@ -55,10 +55,8 @@ public static class ToolModeFilters
 
         (ToolModes mode, ToolModeCatalog catalog) = Resolve(context.Services);
 
-        IEnumerable<Tool> available =
-            mode == ToolModes.All
-                ? result.Tools
-                : result.Tools.Where(tool => catalog.IsAvailable(name: tool.Name, mode: mode));
+        // Every mode filters, even All, which leaves out the tools only the Admin mode lists
+        IEnumerable<Tool> available = result.Tools.Where(tool => catalog.IsAvailable(name: tool.Name, mode: mode));
 
         result.Tools =
         [
