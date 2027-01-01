@@ -28,13 +28,19 @@ public sealed class IssueSearchService : IIssueSearchService
         string text,
         IssueSearchState state,
         int limit,
+        bool titleOnly,
         CancellationToken cancellationToken
     )
     {
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
         int validLimit = IssueSearchQuery.Limit(value: limit, parameterName: nameof(limit));
         string words = IssueSearchText.Words(text: text, parameterName: nameof(text));
-        string query = IssueSearchQuery.Build(repository: validRepository, words: words, state: state);
+        string query = IssueSearchQuery.Build(
+            repository: validRepository,
+            words: words,
+            state: state,
+            titleOnly: titleOnly
+        );
 
         return this.ReadAsync(
             validRepository: validRepository,

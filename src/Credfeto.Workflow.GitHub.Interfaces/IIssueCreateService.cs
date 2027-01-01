@@ -19,4 +19,16 @@ public interface IIssueCreateService
         bool assignSelf,
         CancellationToken cancellationToken
     );
+
+    // An automation tracker: no priority label and no Workflow board card, but the same validation and leak checks.
+    // Every label must already exist in the repository, as none is created
+    ValueTask<IssueCreateResponse> CreateTrackerAsync(
+        string repository,
+        string title,
+        string body,
+        IReadOnlyList<string>? labels,
+        IReadOnlyList<string>? assignees,
+        bool assignSelf,
+        CancellationToken cancellationToken
+    );
 }

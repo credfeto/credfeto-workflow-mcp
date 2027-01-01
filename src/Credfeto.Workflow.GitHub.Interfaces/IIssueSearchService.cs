@@ -12,6 +12,7 @@ public interface IIssueSearchService
         string text,
         IssueSearchState state,
         int limit,
+        bool titleOnly,
         CancellationToken cancellationToken
     );
 }

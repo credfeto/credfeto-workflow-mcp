@@ -70,7 +70,19 @@ public sealed class IssueSearchQueryTests : TestBase
     {
         Assert.Equal(
             expected: expected,
-            actual: IssueSearchQuery.Build(repository: "owner/name", words: "crash", state: state)
+            actual: IssueSearchQuery.Build(repository: "owner/name", words: "crash", state: state, titleOnly: false)
+        );
+    }
+
+    [Theory]
+    [InlineData(IssueSearchState.OPEN, "in:title crash repo:owner/name type:issue state:open")]
+    [InlineData(IssueSearchState.CLOSED, "in:title crash repo:owner/name type:issue state:closed")]
+    [InlineData(IssueSearchState.ALL, "in:title crash repo:owner/name type:issue")]
+    public static void TitleOnlySearchesOnlyTheTitles(IssueSearchState state, string expected)
+    {
+        Assert.Equal(
+            expected: expected,
+            actual: IssueSearchQuery.Build(repository: "owner/name", words: "crash", state: state, titleOnly: true)
         );
     }
 
@@ -81,7 +93,12 @@ public sealed class IssueSearchQueryTests : TestBase
     public static void InvalidRepositoryIsRefused(string repository)
     {
         ParameterValidationException exception = Assert.Throws<ParameterValidationException>(() =>
-            IssueSearchQuery.Build(repository: repository, words: "crash", state: IssueSearchState.OPEN)
+            IssueSearchQuery.Build(
+                repository: repository,
+                words: "crash",
+                state: IssueSearchState.OPEN,
+                titleOnly: false
+            )
         );
 
         Assert.Equal(expected: "repository", actual: exception.ParameterName);
