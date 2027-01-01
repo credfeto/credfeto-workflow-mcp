@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
@@ -273,11 +274,17 @@ public sealed class WorkflowBoardItemWriter : IWorkflowBoardItemWriter
 
         try
         {
+            ItemFieldsQueryVariables variables = new(project.ProjectNodeId);
+            JsonTypeInfo<ItemFieldsQueryVariables> variablesTypeInfo = GitHubJsonContext
+                .Default
+                .ItemFieldsQueryVariables;
+            JsonTypeInfo<ItemFieldsQueryData> dataTypeInfo = GitHubJsonContext.Default.ItemFieldsQueryData;
+
             data = await this._graphQlClient.ExecuteAsync(
                 query: FIELDS_QUERY,
-                variables: new ItemFieldsQueryVariables(project.ProjectNodeId),
-                variablesTypeInfo: GitHubJsonContext.Default.ItemFieldsQueryVariables,
-                dataTypeInfo: GitHubJsonContext.Default.ItemFieldsQueryData,
+                variables: variables,
+                variablesTypeInfo: variablesTypeInfo,
+                dataTypeInfo: dataTypeInfo,
                 cancellationToken: cancellationToken
             );
         }
@@ -357,13 +364,19 @@ public sealed class WorkflowBoardItemWriter : IWorkflowBoardItemWriter
 
     private async ValueTask<string> ReadContentIdAsync(BoardTarget target, CancellationToken cancellationToken)
     {
-        NodeIdQueryData data = await this._graphQlClient.ExecuteAsync(
-            query: target.WorkItem.Kind == WorkItemKind.PULL_REQUEST
+        string query =
+            target.WorkItem.Kind == WorkItemKind.PULL_REQUEST
                 ? BoardWriter.PULL_REQUEST_NODE_ID_QUERY
-                : BoardWriter.ISSUE_NODE_ID_QUERY,
-            variables: new StatusQueryVariables(Owner: target.Owner, Name: target.Name, Number: target.WorkItem.Number),
-            variablesTypeInfo: GitHubJsonContext.Default.StatusQueryVariables,
-            dataTypeInfo: GitHubJsonContext.Default.NodeIdQueryData,
+                : BoardWriter.ISSUE_NODE_ID_QUERY;
+        StatusQueryVariables variables = new(Owner: target.Owner, Name: target.Name, Number: target.WorkItem.Number);
+        JsonTypeInfo<StatusQueryVariables> variablesTypeInfo = GitHubJsonContext.Default.StatusQueryVariables;
+        JsonTypeInfo<NodeIdQueryData> dataTypeInfo = GitHubJsonContext.Default.NodeIdQueryData;
+
+        NodeIdQueryData data = await this._graphQlClient.ExecuteAsync(
+            query: query,
+            variables: variables,
+            variablesTypeInfo: variablesTypeInfo,
+            dataTypeInfo: dataTypeInfo,
             cancellationToken: cancellationToken
         );
 
@@ -382,11 +395,15 @@ public sealed class WorkflowBoardItemWriter : IWorkflowBoardItemWriter
         CancellationToken cancellationToken
     )
     {
+        AddItemMutationVariables variables = new(Project: project.ProjectNodeId, Content: contentId);
+        JsonTypeInfo<AddItemMutationVariables> variablesTypeInfo = GitHubJsonContext.Default.AddItemMutationVariables;
+        JsonTypeInfo<AddItemMutationData> dataTypeInfo = GitHubJsonContext.Default.AddItemMutationData;
+
         AddItemMutationData data = await this._graphQlClient.ExecuteAsync(
             query: BoardMutations.ADD_ITEM,
-            variables: new AddItemMutationVariables(Project: project.ProjectNodeId, Content: contentId),
-            variablesTypeInfo: GitHubJsonContext.Default.AddItemMutationVariables,
-            dataTypeInfo: GitHubJsonContext.Default.AddItemMutationData,
+            variables: variables,
+            variablesTypeInfo: variablesTypeInfo,
+            dataTypeInfo: dataTypeInfo,
             cancellationToken: cancellationToken
         );
 
@@ -415,16 +432,22 @@ public sealed class WorkflowBoardItemWriter : IWorkflowBoardItemWriter
         CancellationToken cancellationToken
     )
     {
+        FieldValueMutationVariables variables = new(
+            Project: project.ProjectNodeId,
+            Item: itemId,
+            Field: fieldId,
+            Value: input
+        );
+        JsonTypeInfo<FieldValueMutationVariables> variablesTypeInfo = GitHubJsonContext
+            .Default
+            .FieldValueMutationVariables;
+        JsonTypeInfo<UpdateItemMutationData> dataTypeInfo = GitHubJsonContext.Default.UpdateItemMutationData;
+
         UpdateItemMutationData data = await this._graphQlClient.ExecuteAsync(
             query: SET_FIELD,
-            variables: new FieldValueMutationVariables(
-                Project: project.ProjectNodeId,
-                Item: itemId,
-                Field: fieldId,
-                Value: input
-            ),
-            variablesTypeInfo: GitHubJsonContext.Default.FieldValueMutationVariables,
-            dataTypeInfo: GitHubJsonContext.Default.UpdateItemMutationData,
+            variables: variables,
+            variablesTypeInfo: variablesTypeInfo,
+            dataTypeInfo: dataTypeInfo,
             cancellationToken: cancellationToken
         );
 
