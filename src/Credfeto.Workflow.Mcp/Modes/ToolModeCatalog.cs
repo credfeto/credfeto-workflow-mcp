@@ -39,7 +39,7 @@ public sealed class ToolModeCatalog
 
         return this._modes.TryGetValue(key: name, out ToolModes modes)
             ? (modes & covered) != ToolModes.None
-            : (covered & ToolModes.All) == ToolModes.All;
+            : covered.HasFlag(ToolModes.All);
     }
 
     public IReadOnlyList<string> ToolsIn(ToolModes mode)

@@ -73,23 +73,20 @@ public sealed partial class WorkflowMcpTools
     )
     {
         // Refused here as well as in the writer, so the human-only state never reaches any GitHub call
-        if (WorkflowStates.IsHumanOnly(option?.Trim()))
-        {
-            throw new McpException(HUMAN_ONLY_STATUS_REFUSAL);
-        }
-
-        return ReportBoardFailuresAsync(
-            call: () =>
-                writer.SetFieldAsync(
-                    repository: repo,
-                    pullRequest: pr,
-                    issue: issue,
-                    field: field,
-                    value: new(Text: text, Number: number, Option: option),
-                    cancellationToken: cancellationToken
-                ),
-            isReported: IsBoardFieldError
-        );
+        return WorkflowStates.IsHumanOnly(option?.Trim())
+            ? throw new McpException(HUMAN_ONLY_STATUS_REFUSAL)
+            : ReportBoardFailuresAsync(
+                call: () =>
+                    writer.SetFieldAsync(
+                        repository: repo,
+                        pullRequest: pr,
+                        issue: issue,
+                        field: field,
+                        value: new(Text: text, Number: number, Option: option),
+                        cancellationToken: cancellationToken
+                    ),
+                isReported: IsBoardFieldError
+            );
     }
 
     [McpServerTool(
