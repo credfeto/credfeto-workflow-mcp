@@ -8,12 +8,13 @@ public static class ToolModeHeader
 {
     public const string Name = "X-Mode";
 
-    public const string ModeNames = "All, Issues";
+    public const string ModeNames = "All, Issues, Admin";
 
     private static readonly (string Name, ToolModes Mode)[] Modes =
     [
         ("All", ToolModes.All),
         ("Issues", ToolModes.Issues),
+        ("Admin", ToolModes.Admin),
     ];
 
     // No header keeps every tool, as before modes existed; anything that is not exactly one known mode name is refused

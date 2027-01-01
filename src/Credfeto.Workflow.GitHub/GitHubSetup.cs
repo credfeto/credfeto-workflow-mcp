@@ -11,6 +11,7 @@ using Credfeto.Workflow.GitHub.Auth;
 using Credfeto.Workflow.GitHub.Authorization;
 using Credfeto.Workflow.GitHub.Blocks;
 using Credfeto.Workflow.GitHub.Board;
+using Credfeto.Workflow.GitHub.Board.Administration;
 using Credfeto.Workflow.GitHub.Branches;
 using Credfeto.Workflow.GitHub.Cache;
 using Credfeto.Workflow.GitHub.Checks;
@@ -234,7 +235,9 @@ public static class GitHubSetup
             .AddSingleton<IWorkflowBoardResolver, WorkflowBoardResolver>()
             .AddSingleton<IWorkflowBoardReader, WorkflowBoardReader>()
             .AddSingleton<IWorkflowStatusHistoryReader, WorkflowStatusHistoryReader>()
-            .AddSingleton<IWorkflowBoardOperations, WorkflowBoardOperations>();
+            .AddSingleton<IWorkflowBoardOperations, WorkflowBoardOperations>()
+            .AddSingleton<IWorkflowBoardItemWriter, WorkflowBoardItemWriter>()
+            .AddSingleton<IWorkflowProjectAdministration, WorkflowProjectAdministration>();
     }
 
     private static IServiceCollection AddDependabotServices(this IServiceCollection services)
