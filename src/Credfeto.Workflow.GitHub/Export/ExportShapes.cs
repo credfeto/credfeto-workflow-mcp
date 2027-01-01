@@ -168,6 +168,7 @@ internal static class ExportShapes
 
     private static JsonNode Comment(JsonNode node)
     {
+        JsonNode minimizedReason = TextAt(node, "minimizedReason");
         List<KeyValuePair<string, JsonNode?>> properties =
         [
             Copy(node: node, name: "id"),
@@ -177,7 +178,7 @@ internal static class ExportShapes
             Copy(node: node, name: "createdAt"),
             Copy(node: node, name: "includesCreatedEdit"),
             Copy(node: node, name: "isMinimized"),
-            Property(name: "minimizedReason", value: TextAt(node, "minimizedReason")),
+            Property(name: "minimizedReason", value: minimizedReason),
             Property(name: "reactionGroups", value: Reactions(node)),
         ];
 
@@ -196,6 +197,8 @@ internal static class ExportShapes
 
     private static JsonNode Review(JsonNode node)
     {
+        JsonNode oid = TextAt(node, "commit", "oid");
+
         return new JsonObject([
             Copy(node: node, name: "id"),
             Property(name: "author", value: Login(node)),
@@ -205,17 +208,16 @@ internal static class ExportShapes
             Property(name: "includesCreatedEdit", value: JsonValue.Create(false)),
             Property(name: "reactionGroups", value: Reactions(node)),
             Copy(node: node, name: "state"),
-            Property(
-                name: "commit",
-                value: new JsonObject([Property(name: "oid", value: TextAt(node, "commit", "oid"))])
-            ),
+            Property(name: "commit", value: new JsonObject([Property(name: "oid", value: oid)])),
         ]);
     }
 
     // gh's CommentAuthor: the login alone, "" for a deleted account
     private static JsonObject Login(JsonNode node)
     {
-        return new([Property(name: "login", value: TextAt(node, "author", "login"))]);
+        JsonNode login = TextAt(node, "author", "login");
+
+        return new([Property(name: "login", value: login)]);
     }
 
     // gh's Author: an account without an id is an App, its login prefixed with app/
@@ -223,6 +225,7 @@ internal static class ExportShapes
     {
         string id = ExportJson.TextAt(author, "id") ?? string.Empty;
         string login = ExportJson.TextAt(author, "login") ?? string.Empty;
+        JsonNode name = TextAt(author, "name");
 
         return id.Length == 0
             ? Sorted([
@@ -233,17 +236,19 @@ internal static class ExportShapes
                 Property(name: "id", value: TextValue(id)),
                 Property(name: "is_bot", value: JsonValue.Create(false)),
                 Property(name: "login", value: TextValue(login)),
-                Property(name: "name", value: TextAt(author, "name")),
+                Property(name: "name", value: name),
             ]);
     }
 
     private static JsonObject AutoMerge(JsonNode request)
     {
+        JsonNode mergeMethod = TextAt(request, "mergeMethod");
+
         return new([
             Copy(node: request, name: "authorEmail"),
             Copy(node: request, name: "commitBody"),
             Copy(node: request, name: "commitHeadline"),
-            Property(name: "mergeMethod", value: TextAt(request, "mergeMethod")),
+            Property(name: "mergeMethod", value: mergeMethod),
             Copy(node: request, name: "enabledAt"),
             Property(name: "enabledBy", value: Author(ExportJson.Field(node: request, name: "enabledBy"))),
         ]);
@@ -264,16 +269,18 @@ internal static class ExportShapes
     private static JsonObject? ReviewRequest(JsonNode? reviewer)
     {
         string? type = ExportJson.TextAt(reviewer, TYPE_NAME);
+        JsonNode login = TextAt(reviewer, "login");
+        JsonNode name = TextAt(reviewer, "name");
 
         return type switch
         {
             "User" => Sorted([
                 Property(name: TYPE_NAME, value: TextValue(type)),
-                Property(name: "login", value: TextAt(reviewer, "login")),
+                Property(name: "login", value: login),
             ]),
             "Team" => Sorted([
                 Property(name: TYPE_NAME, value: TextValue(type)),
-                Property(name: "name", value: TextAt(reviewer, "name")),
+                Property(name: "name", value: name),
                 Property(name: "slug", value: TextValue(TeamSlug(reviewer))),
             ]),
             _ => null,
