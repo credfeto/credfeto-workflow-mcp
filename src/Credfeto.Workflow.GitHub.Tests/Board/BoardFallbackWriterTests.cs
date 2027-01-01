@@ -705,6 +705,44 @@ public sealed class BoardFallbackWriterTests : GitHubClientTestBase
         Assert.Equal(expected: expected, actual: actual);
     }
 
+    [Fact]
+    public async Task EnsureCreatesAMissingBoardOnceAsync()
+    {
+        // Only the provisioner's own lookup runs before the create, so the script starts at its second request
+        using RecordingHttpMessageHandler upstream = new(static index => Provisioning(index + 1));
+        BoardFallbackWriter writer = this.CreateWriter(upstream: upstream, writers: [WRITER]);
+
+        EnsuredWorkflowBoard first = await writer.EnsureBoardAsync(
+            repository: REPOSITORY,
+            cancellationToken: this.CancellationToken()
+        );
+        EnsuredWorkflowBoard second = await writer.EnsureBoardAsync(
+            repository: REPOSITORY,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.True(first.Created, userMessage: "the first call creates the board");
+        Assert.False(second.Created, userMessage: "the second call finds the board it made");
+        Assert.Equal(expected: first.Project, actual: second.Project);
+        AssertCreatedOnce(upstream);
+    }
+
+    [Fact]
+    public async Task EnsureReturnsABoardTheCallerCanSeeWithoutCreatingOneAsync()
+    {
+        WorkflowProject linked = new(ProjectNodeId: "PVT_linked", Number: 3, Owner: "credfeto");
+        this._callerResolver.ResolveAsync(repository: REPOSITORY, cancellationToken: Arg.Any<CancellationToken>())
+            .Returns(linked);
+        using RecordingHttpMessageHandler upstream = new(static index => Provisioning(index));
+
+        EnsuredWorkflowBoard board = await this.CreateWriter(upstream: upstream, writers: [WRITER])
+            .EnsureBoardAsync(repository: REPOSITORY, cancellationToken: this.CancellationToken());
+
+        Assert.False(board.Created, userMessage: "a linked board is never created again");
+        Assert.Same(expected: linked, actual: board.Project);
+        AssertNeverCreated(upstream);
+    }
+
     private static void AssertCreatedOnce(RecordingHttpMessageHandler upstream)
     {
         _ = Assert.Single(collection: upstream.Requests, predicate: static request =>

@@ -50,6 +50,8 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<ILabelHistoryReader>()
             .AddMockedService<IWorkflowStatusHistoryReader>()
             .AddMockedService<IWorkflowBoardOperations>()
+            .AddMockedService<IWorkflowBoardItemWriter>()
+            .AddMockedService<IWorkflowProjectAdministration>()
             .AddMockedService<IIssueService>()
             .AddMockedService<IIssueCreateService>()
             .AddMockedService<IIssuePostPlanService>()

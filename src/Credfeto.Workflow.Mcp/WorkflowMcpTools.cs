@@ -19,7 +19,7 @@ using ModelContextProtocol.Server;
 namespace Credfeto.Workflow.Mcp;
 
 [McpServerToolType]
-public sealed class WorkflowMcpTools
+public sealed partial class WorkflowMcpTools
 {
     private const string HUMAN_ONLY_STATUS_REFUSAL =
         "only a human can move an item to " + WorkflowStates.APPROVED + ", on the board";
