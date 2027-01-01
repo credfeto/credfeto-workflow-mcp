@@ -338,17 +338,14 @@ public sealed class IssueCreateService : IIssueCreateService
             cancellationToken: cancellationToken
         );
 
-        if (notAssigned is not null)
-        {
-            throw new IssueCreateNotAssignedException(
+        return notAssigned is null
+            ? new IssueCreateResponse(Url: created.Url, Note: labelsNote)
+            : throw new IssueCreateNotAssignedException(
                 $"{JoinNotes(notAssigned, labelsNote)}; the issue was created: {created.Url}"
             )
             {
                 Url = created.Url,
             };
-        }
-
-        return new(Url: created.Url, Note: labelsNote);
     }
 
     // A tracker only takes labels the repository already has: a missing one refuses the create before anything is
