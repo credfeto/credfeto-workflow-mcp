@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
@@ -79,13 +80,16 @@ public sealed class WorkflowProjectAdministration : IWorkflowProjectAdministrati
     {
         // Everything is checked before the first request is made
         string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
+        int validProject =
+            project > 0
+                ? project
+                : throw ParameterValidationException.For(parameterName: nameof(project), rule: "must be above 0");
 
-        if (project <= 0)
-        {
-            throw ParameterValidationException.For(parameterName: nameof(project), rule: "must be above 0");
-        }
-
-        return this.LinkOrFailAsync(repository: validRepository, number: project, cancellationToken: cancellationToken);
+        return this.LinkOrFailAsync(
+            repository: validRepository,
+            number: validProject,
+            cancellationToken: cancellationToken
+        );
     }
 
     public ValueTask<WorkflowProjectInviteResult> InviteCollaboratorAsync(
@@ -184,11 +188,17 @@ public sealed class WorkflowProjectAdministration : IWorkflowProjectAdministrati
                 cancellationToken: cancellationToken
             );
 
+            LinkProjectMutationVariables variables = new(Project: project.ProjectNodeId, Repository: repositoryId);
+            JsonTypeInfo<LinkProjectMutationVariables> variablesTypeInfo = GitHubJsonContext
+                .Default
+                .LinkProjectMutationVariables;
+            JsonTypeInfo<LinkProjectMutationData> dataTypeInfo = GitHubJsonContext.Default.LinkProjectMutationData;
+
             LinkProjectMutationData data = await this._graphQlClient.ExecuteAsync(
                 query: LINK_PROJECT,
-                variables: new LinkProjectMutationVariables(Project: project.ProjectNodeId, Repository: repositoryId),
-                variablesTypeInfo: GitHubJsonContext.Default.LinkProjectMutationVariables,
-                dataTypeInfo: GitHubJsonContext.Default.LinkProjectMutationData,
+                variables: variables,
+                variablesTypeInfo: variablesTypeInfo,
+                dataTypeInfo: dataTypeInfo,
                 cancellationToken: cancellationToken
             );
 
@@ -225,11 +235,17 @@ public sealed class WorkflowProjectAdministration : IWorkflowProjectAdministrati
 
         try
         {
+            LinkTargetQueryVariables variables = new(Owner: owner, Name: name, Number: number);
+            JsonTypeInfo<LinkTargetQueryVariables> variablesTypeInfo = GitHubJsonContext
+                .Default
+                .LinkTargetQueryVariables;
+            JsonTypeInfo<LinkTargetQueryData> dataTypeInfo = GitHubJsonContext.Default.LinkTargetQueryData;
+
             data = await this._graphQlClient.ExecuteAsync(
                 query: LINK_TARGET_QUERY,
-                variables: new LinkTargetQueryVariables(Owner: owner, Name: name, Number: number),
-                variablesTypeInfo: GitHubJsonContext.Default.LinkTargetQueryVariables,
-                dataTypeInfo: GitHubJsonContext.Default.LinkTargetQueryData,
+                variables: variables,
+                variablesTypeInfo: variablesTypeInfo,
+                dataTypeInfo: dataTypeInfo,
                 cancellationToken: cancellationToken
             );
         }
@@ -279,11 +295,15 @@ public sealed class WorkflowProjectAdministration : IWorkflowProjectAdministrati
     {
         try
         {
+            UserIdQueryVariables variables = new(login);
+            JsonTypeInfo<UserIdQueryVariables> variablesTypeInfo = GitHubJsonContext.Default.UserIdQueryVariables;
+            JsonTypeInfo<UserIdQueryData> dataTypeInfo = GitHubJsonContext.Default.UserIdQueryData;
+
             UserIdQueryData data = await this._graphQlClient.ExecuteAsync(
                 query: USER_ID_QUERY,
-                variables: new UserIdQueryVariables(login),
-                variablesTypeInfo: GitHubJsonContext.Default.UserIdQueryVariables,
-                dataTypeInfo: GitHubJsonContext.Default.UserIdQueryData,
+                variables: variables,
+                variablesTypeInfo: variablesTypeInfo,
+                dataTypeInfo: dataTypeInfo,
                 cancellationToken: cancellationToken
             );
 
@@ -343,14 +363,22 @@ public sealed class WorkflowProjectAdministration : IWorkflowProjectAdministrati
         CancellationToken cancellationToken
     )
     {
+        UpdateCollaboratorsMutationVariables variables = new(
+            Project: project.ProjectNodeId,
+            Collaborators: [collaborator]
+        );
+        JsonTypeInfo<UpdateCollaboratorsMutationVariables> variablesTypeInfo = GitHubJsonContext
+            .Default
+            .UpdateCollaboratorsMutationVariables;
+        JsonTypeInfo<UpdateCollaboratorsMutationData> dataTypeInfo = GitHubJsonContext
+            .Default
+            .UpdateCollaboratorsMutationData;
+
         UpdateCollaboratorsMutationData data = await this._graphQlClient.ExecuteAsync(
             query: UPDATE_COLLABORATORS,
-            variables: new UpdateCollaboratorsMutationVariables(
-                Project: project.ProjectNodeId,
-                Collaborators: [collaborator]
-            ),
-            variablesTypeInfo: GitHubJsonContext.Default.UpdateCollaboratorsMutationVariables,
-            dataTypeInfo: GitHubJsonContext.Default.UpdateCollaboratorsMutationData,
+            variables: variables,
+            variablesTypeInfo: variablesTypeInfo,
+            dataTypeInfo: dataTypeInfo,
             cancellationToken: cancellationToken
         );
 
@@ -371,11 +399,17 @@ public sealed class WorkflowProjectAdministration : IWorkflowProjectAdministrati
         try
         {
             // The repository id is read on every call rather than cached, so a recreated repository is never missed
+            RepositoryIdsQueryVariables variables = new(Owner: owner, Name: name);
+            JsonTypeInfo<RepositoryIdsQueryVariables> variablesTypeInfo = GitHubJsonContext
+                .Default
+                .RepositoryIdsQueryVariables;
+            JsonTypeInfo<ProjectsEnableQueryData> dataTypeInfo = GitHubJsonContext.Default.ProjectsEnableQueryData;
+
             ProjectsEnableQueryData current = await this._graphQlClient.ExecuteAsync(
                 query: PROJECTS_ENABLED_QUERY,
-                variables: new RepositoryIdsQueryVariables(Owner: owner, Name: name),
-                variablesTypeInfo: GitHubJsonContext.Default.RepositoryIdsQueryVariables,
-                dataTypeInfo: GitHubJsonContext.Default.ProjectsEnableQueryData,
+                variables: variables,
+                variablesTypeInfo: variablesTypeInfo,
+                dataTypeInfo: dataTypeInfo,
                 cancellationToken: cancellationToken
             );
 
@@ -403,11 +437,19 @@ public sealed class WorkflowProjectAdministration : IWorkflowProjectAdministrati
             ? found.Id
             : throw new GitHubInvalidResponseException("GitHub returned an invalid repository id");
 
+        UpdateRepositoryMutationVariables variables = new(repositoryId);
+        JsonTypeInfo<UpdateRepositoryMutationVariables> variablesTypeInfo = GitHubJsonContext
+            .Default
+            .UpdateRepositoryMutationVariables;
+        JsonTypeInfo<UpdateRepositoryMutationData> dataTypeInfo = GitHubJsonContext
+            .Default
+            .UpdateRepositoryMutationData;
+
         UpdateRepositoryMutationData data = await this._graphQlClient.ExecuteAsync(
             query: ENABLE_PROJECTS,
-            variables: new UpdateRepositoryMutationVariables(repositoryId),
-            variablesTypeInfo: GitHubJsonContext.Default.UpdateRepositoryMutationVariables,
-            dataTypeInfo: GitHubJsonContext.Default.UpdateRepositoryMutationData,
+            variables: variables,
+            variablesTypeInfo: variablesTypeInfo,
+            dataTypeInfo: dataTypeInfo,
             cancellationToken: cancellationToken
         );
 
