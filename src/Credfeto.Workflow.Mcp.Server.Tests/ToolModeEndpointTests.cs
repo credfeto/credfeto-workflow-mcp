@@ -48,6 +48,19 @@ public sealed class ToolModeEndpointTests : TestBase
         {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"comment_add","arguments":{"repo":"credfeto/credfeto-workflow-mcp","text":"text"}}}
         """;
 
+    private const string CALL_PROJECT_CREATE = """
+        {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"workflow_project_create","arguments":{"repo":"credfeto/credfeto-workflow-mcp"}}}
+        """;
+
+    // The project administration tools, which only the restricted Admin mode lists
+    private static readonly string[] AdminOnlyTools =
+    [
+        "repo_projects_enable",
+        "workflow_project_create",
+        "workflow_project_invite_collaborator",
+        "workflow_project_link",
+    ];
+
     private static readonly string[] IssuesTools =
     [
         "body_check",
@@ -78,7 +91,7 @@ public sealed class ToolModeEndpointTests : TestBase
     {
         IReadOnlyList<string> tools = await this.ListToolsAsync(null);
 
-        ToolNameAssert.SameTools(expected: await RegisteredToolNamesAsync(), actual: tools);
+        ToolNameAssert.SameTools(expected: await RegisteredToolNamesOutsideAdminAsync(), actual: tools);
         Assert.Contains(expected: "pr_view", collection: tools, comparer: StringComparer.Ordinal);
         Assert.Contains(expected: "issue_close", collection: tools, comparer: StringComparer.Ordinal);
     }
@@ -97,17 +110,46 @@ public sealed class ToolModeEndpointTests : TestBase
     [Theory]
     [InlineData("All")]
     [InlineData("all")]
-    public async Task AllModeListsEveryToolAsync(string mode)
+    public async Task AllModeListsEveryToolButTheAdminToolsAsync(string mode)
+    {
+        IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
+
+        ToolNameAssert.SameTools(expected: await RegisteredToolNamesOutsideAdminAsync(), actual: tools);
+    }
+
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("admin")]
+    public async Task AdminModeListsEveryToolAsync(string mode)
     {
         IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
 
         ToolNameAssert.SameTools(expected: await RegisteredToolNamesAsync(), actual: tools);
+        Assert.Contains(expected: "workflow_project_create", collection: tools, comparer: StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, "All")]
+    [InlineData("All", "All")]
+    [InlineData("Issues", "Issues")]
+    public async Task AnAdminToolIsRefusedOutsideTheAdminModeAsync(string? mode, string name)
+    {
+        using JsonDocument response = await this.CallAsync(mode: mode, request: CALL_PROJECT_CREATE);
+
+        JsonElement error = response.RootElement.GetProperty("error");
+        Assert.Equal(expected: -32602, actual: error.GetProperty("code").GetInt32());
+        Assert.StartsWith(
+            expectedStartString: "The tool is not available in X-Mode " + name,
+            actualString: error.GetProperty("message").GetString(),
+            comparisonType: StringComparison.Ordinal
+        );
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("All")]
     [InlineData("Issues")]
+    [InlineData("Admin")]
     public async Task ToolsAreListedInNameOrderAsync(string? mode)
     {
         IReadOnlyList<string> tools = await this.ListToolsAsync(mode);
@@ -327,6 +369,13 @@ public sealed class ToolModeEndpointTests : TestBase
         await using WebApplication app = TestAppFactory.BuildLoopbackApp();
 
         return [.. app.Services.GetServices<McpServerTool>().Select(static tool => tool.ProtocolTool.Name)];
+    }
+
+    private static async Task<IReadOnlyList<string>> RegisteredToolNamesOutsideAdminAsync()
+    {
+        IReadOnlyList<string> registered = await RegisteredToolNamesAsync();
+
+        return [.. registered.Except(second: AdminOnlyTools, comparer: StringComparer.Ordinal)];
     }
 
     private async Task<IReadOnlyList<string>> ListToolsAsync(string? mode)

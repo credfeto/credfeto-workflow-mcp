@@ -133,6 +133,24 @@ public sealed class BoardFallbackWriter : IBoardFallbackWriter
         }
     }
 
+    public async ValueTask<EnsuredWorkflowBoard> EnsureBoardAsync(
+        string repository,
+        CancellationToken cancellationToken
+    )
+    {
+        string validRepository = GitHubNames.Repository(value: repository, parameterName: nameof(repository));
+
+        // The provisioner looks for a linked board with both tokens before it creates one, so this is idempotent
+        ProvisionedBoard board = await this._provisioner.ProvisionAsync(
+            repository: validRepository,
+            cancellationToken: cancellationToken
+        );
+
+        this.LogProvisioned(repository: validRepository, board: board);
+
+        return new(Project: board.Project, Created: board.Created);
+    }
+
     private async ValueTask<(WorkflowProject Project, ResolvedStatusOption Option)> ResolveNotStartedAsync(
         string repository,
         CancellationToken cancellationToken

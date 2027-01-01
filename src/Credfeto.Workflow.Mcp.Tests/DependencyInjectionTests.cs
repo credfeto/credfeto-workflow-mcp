@@ -40,6 +40,15 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "workflow_status_history",
     ];
 
+    // The project administration tools, listed only in the restricted Admin mode
+    private static readonly string[] ExpectedAdminOnlyToolNames =
+    [
+        "repo_projects_enable",
+        "workflow_project_create",
+        "workflow_project_invite_collaborator",
+        "workflow_project_link",
+    ];
+
     public DependencyInjectionTests(ITestOutputHelper output)
         : base(output: output, dependencyInjectionRegistration: Configure) { }
 
@@ -132,26 +141,79 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     }
 
     [Fact]
-    public void EveryToolDeclaresItsModesAndIsAvailableWithoutAMode()
+    public void EveryToolDeclaresItsModesAndIsAvailableWithoutAModeUnlessItIsAnAdminTool()
     {
         foreach (McpServerTool tool in this.ServiceProvider.GetServices<McpServerTool>())
         {
             string name = tool.ProtocolTool.Name;
 
             Assert.Single(tool.Metadata.OfType<InModesAttribute>());
+
+            ToolModes expected = ExpectedAdminOnlyToolNames.Contains(value: name, comparer: StringComparer.Ordinal)
+                ? ToolModes.Admin
+                : ToolModes.All;
             Assert.True(
-                (ToolModeCatalog.ModesOf(tool) & ToolModes.All) == ToolModes.All,
-                userMessage: name + " must be available when no X-Mode is given"
+                (ToolModeCatalog.ModesOf(tool) & expected) == expected,
+                userMessage: name + " must be available in " + ToolModeHeader.NameOf(expected)
             );
         }
     }
 
     [Fact]
-    public void EveryToolIsInTheAllMode()
+    public void EveryToolButTheAdminToolsIsInTheAllMode()
     {
         ToolModeCatalog catalog = this.ServiceProvider.GetRequiredService<ToolModeCatalog>();
 
-        ToolNameAssert.SameTools(expected: DeclaredToolNames.All, actual: catalog.ToolsIn(ToolModes.All));
+        ToolNameAssert.SameTools(
+            expected:
+            [
+                .. DeclaredToolNames.All.Except(second: ExpectedAdminOnlyToolNames, comparer: StringComparer.Ordinal),
+            ],
+            actual: catalog.ToolsIn(ToolModes.All)
+        );
+    }
+
+    [Fact]
+    public void EveryToolIsInTheAdminMode()
+    {
+        ToolModeCatalog catalog = this.ServiceProvider.GetRequiredService<ToolModeCatalog>();
+
+        ToolNameAssert.SameTools(expected: DeclaredToolNames.All, actual: catalog.ToolsIn(ToolModes.Admin));
+    }
+
+    [Theory]
+    [InlineData("repo_projects_enable")]
+    [InlineData("workflow_project_create")]
+    [InlineData("workflow_project_invite_collaborator")]
+    [InlineData("workflow_project_link")]
+    public void AdminToolsAreOnlyAvailableInTheAdminMode(string name)
+    {
+        ToolModeCatalog catalog = this.ServiceProvider.GetRequiredService<ToolModeCatalog>();
+
+        Assert.True(catalog.IsAvailable(name: name, mode: ToolModes.Admin), userMessage: name + " is an Admin tool");
+        Assert.False(catalog.IsAvailable(name: name, mode: ToolModes.All), userMessage: name + " is not in All");
+        Assert.False(catalog.IsAvailable(name: name, mode: ToolModes.Issues), userMessage: name + " is not in Issues");
+    }
+
+    [Theory]
+    [InlineData("workflow_item_add")]
+    [InlineData("workflow_field_set")]
+    public void BoardWriteToolsAreInTheAllAndAdminModesOnly(string name)
+    {
+        ToolModeCatalog catalog = this.ServiceProvider.GetRequiredService<ToolModeCatalog>();
+
+        Assert.True(catalog.IsAvailable(name: name, mode: ToolModes.All), userMessage: name + " is in All");
+        Assert.True(catalog.IsAvailable(name: name, mode: ToolModes.Admin), userMessage: name + " is in Admin");
+        Assert.False(catalog.IsAvailable(name: name, mode: ToolModes.Issues), userMessage: name + " is not in Issues");
+    }
+
+    [Fact]
+    public void AnUnknownToolNameIsPassedOnInTheAdminModeAsInAll()
+    {
+        ToolModeCatalog catalog = this.ServiceProvider.GetRequiredService<ToolModeCatalog>();
+
+        Assert.True(catalog.IsAvailable(name: "no_such_tool", mode: ToolModes.Admin), userMessage: "as in All");
+        Assert.False(catalog.IsAvailable(name: "no_such_tool", mode: ToolModes.Issues), userMessage: "refused");
     }
 
     [Fact]
@@ -1537,6 +1599,8 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IRepoForkService>()
             .AddMockedService<IRepoSyncService>()
             .AddMockedService<IRepoInvitationService>()
+            .AddMockedService<IWorkflowBoardItemWriter>()
+            .AddMockedService<IWorkflowProjectAdministration>()
             .AddMockedService<IForkPrCreateService>()
             .AddMockedService<IIssueExportService>()
             .AddMockedService<IPrExportService>();

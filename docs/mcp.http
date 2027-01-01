@@ -5,7 +5,8 @@
 # The MCP endpoint is stateless: each request stands alone, with no session header.
 # Streamable HTTP requires both JSON and event-stream in Accept, otherwise the server replies 406.
 # Every request must carry "Authorization: Bearer <token>", otherwise the server replies 401.
-# An optional "X-Mode" header limits the tools: none or "All" gives every tool, "Issues" only the issue tools.
+# An optional "X-Mode" header limits the tools: none or "All" gives every tool but the project administration tools,
+# "Issues" only the issue tools, and "Admin" every tool including the project administration tools.
 # Any other X-Mode value is rejected with 400.
 
 ### Missing Authorization header; expects 401 with "WWW-Authenticate: Bearer"
@@ -40,7 +41,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_create_tracker", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_export", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_projects_status", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_node_id", "workflow_project_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_create_tracker", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_export", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_projects_status", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_field_set", "workflow_item_add", "workflow_list", "workflow_node_id", "workflow_project_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -140,6 +141,20 @@ Accept: application/json, text/event-stream
       "pr": 1
     }
   }
+}
+
+### List tools in Admin mode; expects every tool listed without a mode plus "repo_projects_enable", "workflow_project_create", "workflow_project_invite_collaborator" and "workflow_project_link"
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+X-Mode: Admin
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 300,
+  "method": "tools/list",
+  "params": {}
 }
 
 ### List tools with an unknown X-Mode; expects 400 with a JSON-RPC error naming the valid modes
@@ -2124,6 +2139,246 @@ Accept: application/json, text/event-stream
   "method": "tools/call",
   "params": {
     "name": "repo_projects_status",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp"
+    }
+  }
+}
+
+### Call the workflow_item_add tool for an issue; expects the item URL, the project number and the board item id, with no field set
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 301,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_item_add",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 274
+    }
+  }
+}
+
+### Call the workflow_item_add tool with both pr and issue; expects a tool error naming the "pr" parameter and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 302,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_item_add",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "pr": 268,
+      "issue": 274
+    }
+  }
+}
+
+### Call the workflow_field_set tool with a single-select option by name; expects the item URL, project number, item id, field and the option set
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 303,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_field_set",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 274,
+      "field": "Priority",
+      "option": "High"
+    }
+  }
+}
+
+### Call the workflow_field_set tool with a number; expects the item URL, project number, item id, field and the number set
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 304,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_field_set",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 274,
+      "field": "Estimate",
+      "number": 3
+    }
+  }
+}
+
+### Call the workflow_field_set tool on the Status field; expects a tool error pointing at workflow_status_set and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 305,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_field_set",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 274,
+      "field": "Status",
+      "option": "Development"
+    }
+  }
+}
+
+### Call the workflow_field_set tool with Approved as the option; expects the "only a human can move an item to Approved" error and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 306,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_field_set",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 274,
+      "field": "Stage",
+      "option": "approved"
+    }
+  }
+}
+
+### Call the workflow_project_create tool without X-Mode Admin; expects a JSON-RPC error saying the tool is not available in X-Mode All, and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 307,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_project_create",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp"
+    }
+  }
+}
+
+### Call the workflow_project_create tool in Admin mode; expects the owner, number and node id of the Workflow board, and whether this call created it
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+X-Mode: Admin
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 308,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_project_create",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp"
+    }
+  }
+}
+
+### Call the workflow_project_link tool in Admin mode; expects the owner, number and node id of the linked project
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+X-Mode: Admin
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 309,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_project_link",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "project": 1
+    }
+  }
+}
+
+### Call the workflow_project_invite_collaborator tool in Admin mode; expects the project number, login and role Writer
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+X-Mode: Admin
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 310,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_project_invite_collaborator",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "login": "octocat"
+    }
+  }
+}
+
+### Call the workflow_project_invite_collaborator tool with the Admin role; expects a tool error naming the "role" parameter and makes no GitHub call
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+X-Mode: Admin
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 311,
+  "method": "tools/call",
+  "params": {
+    "name": "workflow_project_invite_collaborator",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "login": "octocat",
+      "role": "Admin"
+    }
+  }
+}
+
+### Call the repo_projects_enable tool in Admin mode; expects the repository, enabled true, and changed true only when Projects was off
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+X-Mode: Admin
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 312,
+  "method": "tools/call",
+  "params": {
+    "name": "repo_projects_enable",
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp"
     }

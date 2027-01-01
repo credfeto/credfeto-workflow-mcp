@@ -32,6 +32,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - issue_reopen and pr_reopen move a reopened item from Complete back to Not Started - #272
 - issue_search titleOnly option matches issue titles only - #265
 - issue_create_tracker tool creates tracker issues with no priority or board placement - #265
+- workflow_item_add and workflow_field_set MCP tools write Projects v2 items and fields - #274
+- Admin X-Mode with project create, link, collaborator invite and repo_projects_enable - #274
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199
