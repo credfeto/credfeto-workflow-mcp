@@ -113,6 +113,7 @@ public sealed class McpSetupTests : TestBase
             .AddMockedService<IPrReadyAtService>()
             .AddMockedService<IPrAutoMergeAtService>()
             .AddMockedService<IPrExportService>()
-            .AddMockedService<IIssueExportService>();
+            .AddMockedService<IIssueExportService>()
+            .AddMockedService<IItemFieldExportService>();
     }
 }

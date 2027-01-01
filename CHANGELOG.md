@@ -32,6 +32,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - issue_reopen and pr_reopen move a reopened item from Complete back to Not Started - #272
 - issue_search titleOnly option matches issue titles only - #265
 - issue_create_tracker tool creates tracker issues with no priority or board placement - #265
+- pr_export_fields and issue_export_fields return items in GitHub's export field shapes - #275
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199

@@ -18,6 +18,7 @@ using Credfeto.Workflow.GitHub.ClosingIssues;
 using Credfeto.Workflow.GitHub.Comments;
 using Credfeto.Workflow.GitHub.Configuration;
 using Credfeto.Workflow.GitHub.Dependabot;
+using Credfeto.Workflow.GitHub.Export;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Images;
 using Credfeto.Workflow.GitHub.Interfaces;
@@ -283,6 +284,7 @@ public static class GitHubSetup
             .AddSingleton<IPrAutoMergeAtService, PrAutoMergeAtService>()
             .AddSingleton<IPrStatusService, PrStatusService>()
             .AddSingleton<IPrExportService, PrExportService>()
+            .AddSingleton<IItemFieldExportService, ItemFieldExportService>()
             .AddSingleton<IPrPostMergeRunsService, PrPostMergeRunsService>();
     }
 
