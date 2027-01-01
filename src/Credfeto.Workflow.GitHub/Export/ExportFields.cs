@@ -120,24 +120,25 @@ internal static class ExportFields
     public static IReadOnlyList<string> Resolve(IReadOnlyList<string>? fields, bool pullRequest, string parameterName)
     {
         IReadOnlyList<string> known = pullRequest ? PullRequestFields : IssueFields;
+        string names = string.Join(separator: ", ", values: known);
 
         if (fields is not { Count: > 0 })
         {
             throw ParameterValidationException.For(
                 parameterName: parameterName,
-                rule: "it must name at least one of " + string.Join(separator: ", ", values: known)
+                rule: "it must name at least one of " + names
             );
         }
 
-        if (fields.Any(field => !known.Contains(value: field, comparer: StringComparer.Ordinal)))
-        {
-            throw ParameterValidationException.For(
+        bool allKnown = fields.All(field => known.Contains(value: field, comparer: StringComparer.Ordinal));
+        IReadOnlyList<string> distinct = [.. fields.Distinct(StringComparer.Ordinal)];
+
+        return allKnown
+            ? distinct
+            : throw ParameterValidationException.For(
                 parameterName: parameterName,
-                rule: "it must only contain " + string.Join(separator: ", ", values: known)
+                rule: "it must only contain " + names
             );
-        }
-
-        return [.. fields.Distinct(StringComparer.Ordinal)];
     }
 
     // Whether the field is a list read page by page, other than the head commit's checks

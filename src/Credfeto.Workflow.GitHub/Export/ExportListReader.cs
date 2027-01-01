@@ -25,13 +25,17 @@ internal sealed class ExportListReader
     // Takes one page and returns the cursor of the next, or null once every node has been read
     public string? Accept(JsonNode? connection)
     {
+        int? totalCount = ExportJson.IntegerAt(connection, "totalCount");
+        bool? more = ExportJson.BooleanAt(connection, "pageInfo", "hasNextPage");
+        JsonNode? listed = ExportJson.Field(node: connection, name: "nodes");
+
         if (
             connection is not JsonObject
-            || ExportJson.Integer(ExportJson.Field(node: connection, name: "totalCount")) is not { } total
+            || totalCount is not { } total
             || total < 0
             || this._total is not null && this._total != total
-            || ExportJson.Boolean(ExportJson.Path(connection, "pageInfo", "hasNextPage")) is not { } hasNextPage
-            || ExportJson.Field(node: connection, name: "nodes") is not JsonArray nodes
+            || more is not { } hasNextPage
+            || listed is not JsonArray nodes
         )
         {
             throw this._target.Incomplete();
@@ -45,12 +49,10 @@ internal sealed class ExportListReader
             this._nodes.Add(node ?? throw this._target.Incomplete());
         }
 
-        if (this._nodes.Count > total)
-        {
-            throw this._target.Incomplete();
-        }
-
-        return hasNextPage ? this.NextCursor(nodes: nodes, connection: connection) : this.Last(total);
+        // More nodes than the total can only be checked against it, which Last does
+        return hasNextPage && this._nodes.Count <= total
+            ? this.NextCursor(nodes: nodes, connection: connection)
+            : this.Last(total);
     }
 
     private string? Last(int total)
@@ -60,7 +62,7 @@ internal sealed class ExportListReader
 
     private string NextCursor(JsonArray nodes, JsonNode connection)
     {
-        string? cursor = ExportJson.Text(ExportJson.Path(connection, "pageInfo", "endCursor"));
+        string? cursor = ExportJson.TextAt(connection, "pageInfo", "endCursor");
 
         // A page followed by another is always full, and a missing or repeated cursor must fail rather than loop
         return nodes.Count != ExportFields.PAGE_SIZE || !GraphQlCursor.IsValid(cursor) || !this._cursors.Add(cursor)

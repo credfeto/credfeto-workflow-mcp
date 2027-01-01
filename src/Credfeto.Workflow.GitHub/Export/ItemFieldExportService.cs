@@ -31,16 +31,19 @@ public sealed class ItemFieldExportService : IItemFieldExportService
         CancellationToken cancellationToken
     )
     {
-        return this.ExportAsync(
-            target: Target(
-                repository: repository,
-                number: pullRequest,
-                parameterName: nameof(pullRequest),
-                pullRequest: true
-            ),
-            fields: ExportFields.Resolve(fields: fields, pullRequest: true, parameterName: nameof(fields)),
-            cancellationToken: cancellationToken
+        ExportTarget target = Target(
+            repository: repository,
+            number: pullRequest,
+            parameterName: nameof(pullRequest),
+            pullRequest: true
         );
+        IReadOnlyList<string> names = ExportFields.Resolve(
+            fields: fields,
+            pullRequest: true,
+            parameterName: nameof(fields)
+        );
+
+        return this.ExportAsync(target: target, fields: names, cancellationToken: cancellationToken);
     }
 
     public ValueTask<JsonObject> ExportIssueAsync(
@@ -50,11 +53,19 @@ public sealed class ItemFieldExportService : IItemFieldExportService
         CancellationToken cancellationToken
     )
     {
-        return this.ExportAsync(
-            target: Target(repository: repository, number: issue, parameterName: nameof(issue), pullRequest: false),
-            fields: ExportFields.Resolve(fields: fields, pullRequest: false, parameterName: nameof(fields)),
-            cancellationToken: cancellationToken
+        ExportTarget target = Target(
+            repository: repository,
+            number: issue,
+            parameterName: nameof(issue),
+            pullRequest: false
         );
+        IReadOnlyList<string> names = ExportFields.Resolve(
+            fields: fields,
+            pullRequest: false,
+            parameterName: nameof(fields)
+        );
+
+        return this.ExportAsync(target: target, fields: names, cancellationToken: cancellationToken);
     }
 
     private static ExportTarget Target(string repository, int number, string parameterName, bool pullRequest)
@@ -122,7 +133,8 @@ public sealed class ItemFieldExportService : IItemFieldExportService
     )
     {
         ExportListReader reader = new(target);
-        string? after = reader.Accept(ExportJson.Field(node: first, name: field));
+        JsonNode? list = ExportJson.Field(node: first, name: field);
+        string? after = reader.Accept(list);
 
         while (after is not null)
         {
@@ -132,7 +144,8 @@ public sealed class ItemFieldExportService : IItemFieldExportService
                 after: after,
                 cancellationToken: cancellationToken
             );
-            after = reader.Accept(ExportJson.Field(node: page, name: field));
+            JsonNode? next = ExportJson.Field(node: page, name: field);
+            after = reader.Accept(next);
         }
 
         return reader.Nodes;
@@ -153,7 +166,7 @@ public sealed class ItemFieldExportService : IItemFieldExportService
             return null;
         }
 
-        string oid = ExportJson.Text(ExportJson.Field(node: commit, name: "oid")) ?? throw target.Incomplete();
+        string oid = ExportJson.TextAt(commit, "oid") ?? throw target.Incomplete();
         JsonNode? rollup = ExportJson.Field(node: commit, name: "statusCheckRollup");
 
         // A commit nothing has reported on has no rollup
@@ -163,7 +176,8 @@ public sealed class ItemFieldExportService : IItemFieldExportService
         }
 
         ExportListReader reader = new(target);
-        string? after = reader.Accept(ExportJson.Field(node: rollup, name: "contexts"));
+        JsonNode? contexts = ExportJson.Field(node: rollup, name: "contexts");
+        string? after = reader.Accept(contexts);
 
         while (after is not null)
         {
@@ -174,18 +188,15 @@ public sealed class ItemFieldExportService : IItemFieldExportService
                 cancellationToken: cancellationToken
             );
             JsonNode? pageCommit = HeadCommit(target: target, item: page);
+            string? pageOid = ExportJson.TextAt(pageCommit, "oid");
 
-            if (
-                !StringComparer.Ordinal.Equals(
-                    x: ExportJson.Text(ExportJson.Field(node: pageCommit, name: "oid")),
-                    y: oid
-                )
-            )
+            if (!StringComparer.Ordinal.Equals(x: pageOid, y: oid))
             {
                 throw target.Incomplete();
             }
 
-            after = reader.Accept(ExportJson.Path(pageCommit, "statusCheckRollup", "contexts"));
+            JsonNode? nextContexts = ExportJson.Path(pageCommit, "statusCheckRollup", "contexts");
+            after = reader.Accept(nextContexts);
         }
 
         return reader.Nodes;
@@ -213,7 +224,7 @@ public sealed class ItemFieldExportService : IItemFieldExportService
 
             if (
                 ExportJson.Field(node: authors, name: "nodes") is not JsonArray nodes
-                || ExportJson.Integer(ExportJson.Field(node: authors, name: "totalCount")) != nodes.Count
+                || ExportJson.IntegerAt(authors, "totalCount") != nodes.Count
                 || nodes.Any(static author => author is null)
             )
             {
@@ -232,23 +243,11 @@ public sealed class ItemFieldExportService : IItemFieldExportService
         try
         {
             JsonElement data = after is null
-                ? await this._graphQlClient.ExecuteAsync(
+                ? await this.FirstPageAsync(target: target, query: query, cancellationToken: cancellationToken)
+                : await this.PageAfterAsync(
+                    target: target,
                     query: query,
-                    variables: new ExportQueryVariables(Owner: target.Owner, Repo: target.Name, Number: target.Number),
-                    variablesTypeInfo: GitHubJsonContext.Default.ExportQueryVariables,
-                    dataTypeInfo: GitHubJsonContext.Default.JsonElement,
-                    cancellationToken: cancellationToken
-                )
-                : await this._graphQlClient.ExecuteAsync(
-                    query: query,
-                    variables: new ExportPageQueryVariables(
-                        Owner: target.Owner,
-                        Repo: target.Name,
-                        Number: target.Number,
-                        After: after
-                    ),
-                    variablesTypeInfo: GitHubJsonContext.Default.ExportPageQueryVariables,
-                    dataTypeInfo: GitHubJsonContext.Default.JsonElement,
+                    after: after,
                     cancellationToken: cancellationToken
                 );
 
@@ -265,6 +264,46 @@ public sealed class ItemFieldExportService : IItemFieldExportService
             // The upstream detail stays in the inner exception for diagnostics; callers only see the fixed message
             throw target.Incomplete(exception);
         }
+    }
+
+    private ValueTask<JsonElement> FirstPageAsync(
+        ExportTarget target,
+        string query,
+        CancellationToken cancellationToken
+    )
+    {
+        ExportQueryVariables variables = new(Owner: target.Owner, Repo: target.Name, Number: target.Number);
+
+        return this._graphQlClient.ExecuteAsync(
+            query: query,
+            variables: variables,
+            variablesTypeInfo: GitHubJsonContext.Default.ExportQueryVariables,
+            dataTypeInfo: GitHubJsonContext.Default.JsonElement,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    private ValueTask<JsonElement> PageAfterAsync(
+        ExportTarget target,
+        string query,
+        string after,
+        CancellationToken cancellationToken
+    )
+    {
+        ExportPageQueryVariables variables = new(
+            Owner: target.Owner,
+            Repo: target.Name,
+            Number: target.Number,
+            After: after
+        );
+
+        return this._graphQlClient.ExecuteAsync(
+            query: query,
+            variables: variables,
+            variablesTypeInfo: GitHubJsonContext.Default.ExportPageQueryVariables,
+            dataTypeInfo: GitHubJsonContext.Default.JsonElement,
+            cancellationToken: cancellationToken
+        );
     }
 
     private static JsonNode Item(ExportTarget target, JsonElement data)

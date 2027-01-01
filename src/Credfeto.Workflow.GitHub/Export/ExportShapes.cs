@@ -112,7 +112,12 @@ internal static class ExportShapes
     )
     {
         return Sorted(
-            fields.Select(field => Property(name: field, value: Field(item: item, field: field, lists: lists)))
+            fields.Select(field =>
+            {
+                JsonNode? value = Field(item: item, field: field, lists: lists);
+
+                return Property(name: field, value: value);
+            })
         );
     }
 
@@ -172,17 +177,19 @@ internal static class ExportShapes
             Copy(node: node, name: "createdAt"),
             Copy(node: node, name: "includesCreatedEdit"),
             Copy(node: node, name: "isMinimized"),
-            Property(name: "minimizedReason", value: Text(ExportJson.Field(node: node, name: "minimizedReason"))),
+            Property(name: "minimizedReason", value: TextAt(node, "minimizedReason")),
             Property(name: "reactionGroups", value: Reactions(node)),
         ];
 
         // gh leaves out an empty url
-        if (ExportJson.Text(ExportJson.Field(node: node, name: "url")) is { Length: > 0 } url)
+        if (ExportJson.TextAt(node, "url") is { Length: > 0 } url)
         {
-            properties.Add(Property(name: "url", value: TextValue(url)));
+            KeyValuePair<string, JsonNode?> urlProperty = Property(name: "url", value: TextValue(url));
+            properties.Add(urlProperty);
         }
 
-        properties.Add(Copy(node: node, name: "viewerDidAuthor"));
+        KeyValuePair<string, JsonNode?> viewerDidAuthor = Copy(node: node, name: "viewerDidAuthor");
+        properties.Add(viewerDidAuthor);
 
         return new JsonObject(properties);
     }
@@ -200,7 +207,7 @@ internal static class ExportShapes
             Copy(node: node, name: "state"),
             Property(
                 name: "commit",
-                value: new JsonObject([Property(name: "oid", value: Text(ExportJson.Path(node, "commit", "oid")))])
+                value: new JsonObject([Property(name: "oid", value: TextAt(node, "commit", "oid"))])
             ),
         ]);
     }
@@ -208,14 +215,14 @@ internal static class ExportShapes
     // gh's CommentAuthor: the login alone, "" for a deleted account
     private static JsonObject Login(JsonNode node)
     {
-        return new([Property(name: "login", value: Text(ExportJson.Path(node, "author", "login")))]);
+        return new([Property(name: "login", value: TextAt(node, "author", "login"))]);
     }
 
     // gh's Author: an account without an id is an App, its login prefixed with app/
     private static JsonObject Author(JsonNode? author)
     {
-        string id = ExportJson.Text(ExportJson.Field(node: author, name: "id")) ?? string.Empty;
-        string login = ExportJson.Text(ExportJson.Field(node: author, name: "login")) ?? string.Empty;
+        string id = ExportJson.TextAt(author, "id") ?? string.Empty;
+        string login = ExportJson.TextAt(author, "login") ?? string.Empty;
 
         return id.Length == 0
             ? Sorted([
@@ -226,7 +233,7 @@ internal static class ExportShapes
                 Property(name: "id", value: TextValue(id)),
                 Property(name: "is_bot", value: JsonValue.Create(false)),
                 Property(name: "login", value: TextValue(login)),
-                Property(name: "name", value: Text(ExportJson.Field(node: author, name: "name"))),
+                Property(name: "name", value: TextAt(author, "name")),
             ]);
     }
 
@@ -236,7 +243,7 @@ internal static class ExportShapes
             Copy(node: request, name: "authorEmail"),
             Copy(node: request, name: "commitBody"),
             Copy(node: request, name: "commitHeadline"),
-            Property(name: "mergeMethod", value: Text(ExportJson.Field(node: request, name: "mergeMethod"))),
+            Property(name: "mergeMethod", value: TextAt(request, "mergeMethod")),
             Copy(node: request, name: "enabledAt"),
             Property(name: "enabledBy", value: Author(ExportJson.Field(node: request, name: "enabledBy"))),
         ]);
@@ -256,17 +263,17 @@ internal static class ExportShapes
 
     private static JsonObject? ReviewRequest(JsonNode? reviewer)
     {
-        string? type = ExportJson.Text(ExportJson.Field(node: reviewer, name: TYPE_NAME));
+        string? type = ExportJson.TextAt(reviewer, TYPE_NAME);
 
         return type switch
         {
             "User" => Sorted([
                 Property(name: TYPE_NAME, value: TextValue(type)),
-                Property(name: "login", value: Text(ExportJson.Field(node: reviewer, name: "login"))),
+                Property(name: "login", value: TextAt(reviewer, "login")),
             ]),
             "Team" => Sorted([
                 Property(name: TYPE_NAME, value: TextValue(type)),
-                Property(name: "name", value: Text(ExportJson.Field(node: reviewer, name: "name"))),
+                Property(name: "name", value: TextAt(reviewer, "name")),
                 Property(name: "slug", value: TextValue(TeamSlug(reviewer))),
             ]),
             _ => null,
@@ -276,8 +283,8 @@ internal static class ExportShapes
     // gh names a team organisation/slug
     private static string TeamSlug(JsonNode? reviewer)
     {
-        string organisation = ExportJson.Text(ExportJson.Path(reviewer, "organization", "login")) ?? string.Empty;
-        string slug = ExportJson.Text(ExportJson.Field(node: reviewer, name: "slug")) ?? string.Empty;
+        string organisation = ExportJson.TextAt(reviewer, "organization", "login") ?? string.Empty;
+        string slug = ExportJson.TextAt(reviewer, "slug") ?? string.Empty;
 
         return organisation + "/" + slug;
     }
@@ -285,17 +292,18 @@ internal static class ExportShapes
     private static JsonNode Commit(JsonNode node)
     {
         JsonNode? commit = ExportJson.Field(node: node, name: "commit");
-        IReadOnlyList<JsonNode> authors = Nodes(ExportJson.Field(node: commit, name: "authors"));
+        JsonNode? authorList = ExportJson.Field(node: commit, name: "authors");
+        IReadOnlyList<JsonNode> authors = Nodes(authorList);
+        JsonArray shapedAuthors = Array(nodes: authors, shape: CommitAuthor);
 
-        return Sorted([
-            .. Properties(node: commit, spec: CommitSpec),
-            Property(
-                name: "authors",
-                value: Array(nodes: authors, shape: static author =>
-                    Sorted(Properties(node: author, spec: CommitAuthorSpec))
-                )
-            ),
-        ]);
+        return Sorted([.. Properties(node: commit, spec: CommitSpec), Property(name: "authors", value: shapedAuthors)]);
+    }
+
+    private static JsonNode CommitAuthor(JsonNode author)
+    {
+        IReadOnlyList<KeyValuePair<string, JsonNode?>> properties = Properties(node: author, spec: CommitAuthorSpec);
+
+        return Sorted(properties);
     }
 
     // A connection's nodes, none when it has none
@@ -308,7 +316,7 @@ internal static class ExportShapes
 
     private static JsonNode Check(JsonNode node)
     {
-        string type = ExportJson.Text(ExportJson.Field(node: node, name: TYPE_NAME)) ?? string.Empty;
+        string type = ExportJson.TextAt(node, TYPE_NAME) ?? string.Empty;
         Shaped[] spec = StringComparer.Ordinal.Equals(x: type, y: "CheckRun") ? CheckRunSpec : StatusContextSpec;
 
         return Sorted([Property(name: TYPE_NAME, value: TextValue(type)), .. Properties(node: node, spec: spec)]);
@@ -364,7 +372,7 @@ internal static class ExportShapes
             [
                 .. groups
                     .OfType<JsonNode>()
-                    .Where(static group => ExportJson.Integer(ExportJson.Path(group, "users", "totalCount")) > 0)
+                    .Where(static group => ExportJson.IntegerAt(group, "users", "totalCount") > 0)
                     .Select(static group => group.DeepClone()),
             ]
             : [];
@@ -383,7 +391,9 @@ internal static class ExportShapes
     // A Go string: null, or anything that is not a string, prints as ""
     private static JsonNode Text(JsonNode? value)
     {
-        return TextValue(ExportJson.Text(value) ?? string.Empty);
+        string text = ExportJson.Text(value) ?? string.Empty;
+
+        return TextValue(text);
     }
 
     // A Go number: null prints as 0
@@ -394,10 +404,20 @@ internal static class ExportShapes
             : JsonValue.Create(0);
     }
 
+    // A Go string read from the node's field
+    private static JsonNode TextAt(JsonNode? node, params string[] names)
+    {
+        string text = ExportJson.TextAt(node: node, names: names) ?? string.Empty;
+
+        return TextValue(text);
+    }
+
     // A Go time.Time: null prints as the zero time
     private static JsonNode Time(JsonNode? value)
     {
-        return TextValue(ExportJson.Text(value) ?? ZERO_TIME);
+        string time = ExportJson.Text(value) ?? ZERO_TIME;
+
+        return TextValue(time);
     }
 
     // A string value, never null for a string
