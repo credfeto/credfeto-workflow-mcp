@@ -487,7 +487,9 @@ public sealed class IssueCreateService : IIssueCreateService
         );
 
         // The priority is one of five fixed names, so only the labels the caller gave are checked
-        foreach (string label in issue.Labels.Skip(issue.Priority is null ? 0 : 1))
+        int callerLabelsStart = issue.Priority is null ? 0 : 1;
+
+        foreach (string label in issue.Labels.Skip(callerLabelsStart))
         {
             await this.CheckValueAsync(
                 repository: issue.Repository,
