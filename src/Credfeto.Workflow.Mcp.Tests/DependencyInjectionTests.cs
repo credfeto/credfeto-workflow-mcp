@@ -27,6 +27,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
         "issue_create_tracker",
         "issue_edit",
         "issue_export",
+        "issue_export_fields",
         "issue_list",
         "issue_plan_approval",
         "issue_plan_status",
@@ -168,6 +169,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("label_create")]
     [InlineData("pr_view")]
     [InlineData("pr_export")]
+    [InlineData("pr_export_fields")]
     [InlineData("run_list")]
     [InlineData("release_list")]
     [InlineData("repo_list")]
@@ -235,6 +237,8 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
     [InlineData("pr_status")]
     [InlineData("pr_export")]
     [InlineData("issue_export")]
+    [InlineData("pr_export_fields")]
+    [InlineData("issue_export_fields")]
     [InlineData("workflow_status_check")]
     [InlineData("workflow_board_items")]
     [InlineData("workflow_status_history")]
@@ -320,6 +324,24 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
 
         Assert.Equal(expected: ["pr", "repo"], actual: PropertyNames(schema));
         Assert.Equal(expected: ["pr", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void IssueExportFieldsTakesRepoIssueAndFields()
+    {
+        JsonElement schema = this.GetTool("issue_export_fields").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["fields", "issue", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["fields", "issue", "repo"], actual: RequiredNames(schema));
+    }
+
+    [Fact]
+    public void PrExportFieldsTakesRepoPrAndFields()
+    {
+        JsonElement schema = this.GetTool("pr_export_fields").ProtocolTool.InputSchema;
+
+        Assert.Equal(expected: ["fields", "pr", "repo"], actual: PropertyNames(schema));
+        Assert.Equal(expected: ["fields", "pr", "repo"], actual: RequiredNames(schema));
     }
 
     [Fact]
@@ -1539,6 +1561,7 @@ public sealed class DependencyInjectionTests : DependencyInjectionTestsBase
             .AddMockedService<IRepoInvitationService>()
             .AddMockedService<IForkPrCreateService>()
             .AddMockedService<IIssueExportService>()
-            .AddMockedService<IPrExportService>();
+            .AddMockedService<IPrExportService>()
+            .AddMockedService<IItemFieldExportService>();
     }
 }
