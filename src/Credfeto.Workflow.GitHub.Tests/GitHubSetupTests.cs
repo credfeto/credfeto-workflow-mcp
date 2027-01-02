@@ -10,6 +10,7 @@ using Credfeto.Workflow.GitHub.ClosingIssues;
 using Credfeto.Workflow.GitHub.Comments;
 using Credfeto.Workflow.GitHub.Configuration;
 using Credfeto.Workflow.GitHub.Dependabot;
+using Credfeto.Workflow.GitHub.Export;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Images;
 using Credfeto.Workflow.GitHub.Interfaces;
@@ -940,6 +941,18 @@ public sealed class GitHubSetupTests : DependencyInjectionTestsBase
     public void PrStatusServiceShouldBeOfCorrectType()
     {
         this.RequireServiceInCollectionFor<IPrStatusService, PrStatusService>();
+    }
+
+    [Fact]
+    public void ItemFieldExportServiceShouldBeRegistered()
+    {
+        this.RequireService<IItemFieldExportService>();
+    }
+
+    [Fact]
+    public void ItemFieldExportServiceShouldBeOfCorrectType()
+    {
+        this.RequireServiceInCollectionFor<IItemFieldExportService, ItemFieldExportService>();
     }
 
     [Fact]

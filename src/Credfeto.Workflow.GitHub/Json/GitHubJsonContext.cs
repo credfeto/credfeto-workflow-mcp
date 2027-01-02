@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Credfeto.Workflow.GitHub.Advisories;
 using Credfeto.Workflow.GitHub.Assignees;
@@ -9,6 +10,7 @@ using Credfeto.Workflow.GitHub.Checks;
 using Credfeto.Workflow.GitHub.ClosingIssues;
 using Credfeto.Workflow.GitHub.Comments;
 using Credfeto.Workflow.GitHub.Dependabot;
+using Credfeto.Workflow.GitHub.Export;
 using Credfeto.Workflow.GitHub.Http;
 using Credfeto.Workflow.GitHub.Images;
 using Credfeto.Workflow.GitHub.Issues;
@@ -46,6 +48,9 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(PullRequestViewQueryData))]
 [JsonSerializable(typeof(PrExportAutoMergeQueryVariables))]
 [JsonSerializable(typeof(PrExportAutoMergeQueryData))]
+[JsonSerializable(typeof(ExportQueryVariables))]
+[JsonSerializable(typeof(ExportPageQueryVariables))]
+[JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(ClosingIssuesQueryVariables))]
 [JsonSerializable(typeof(ClosingIssuesQueryData))]
 [JsonSerializable(typeof(IssueLabelsQueryData))]

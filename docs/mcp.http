@@ -40,7 +40,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_create_tracker", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_export", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_projects_status", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_node_id", "workflow_project_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
+### List tools; expects the "advisory_view", "auth_status", "body_check", "branch_compare", "branch_delete", "closing_issue_labels", "code_search", "comment_add", "comment_edit", "comment_view", "fork_pr_create", "image_digest", "issue_add_sub_issue", "issue_close", "issue_create", "issue_create_tracker", "issue_edit", "issue_export", "issue_export_fields", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_reopen", "issue_search", "issue_view", "label_add", "label_create", "label_history", "label_list", "label_remove", "pr_auto_merge", "pr_checks", "pr_checks_wait", "pr_close", "pr_comments", "pr_create", "pr_diff", "pr_edit", "pr_export", "pr_export_fields", "pr_finalise_dependency", "pr_hand_off", "pr_list", "pr_post_merge_runs", "pr_reopen", "pr_reply", "pr_review_comment", "pr_search", "pr_status", "pr_sync_labels", "pr_take_back", "pr_view", "release_list", "repo_advisories", "repo_collaborators", "repo_dependabot_alert_dismiss", "repo_dependabot_alerts", "repo_file", "repo_fork", "repo_invitation_accept", "repo_invitation_list", "repo_list", "repo_projects_status", "repo_sync", "repo_view", "run_list", "run_log", "run_rerun", "run_view", "tag_view", "workflow_board_items", "workflow_list", "workflow_node_id", "workflow_project_list", "workflow_run", "workflow_status_check", "workflow_status_history" and "workflow_status_set" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -87,7 +87,7 @@ Accept: application/json, text/event-stream
   }
 }
 
-### List tools in Issues mode; expects only the "body_check", "comment_add", "comment_edit", "comment_view", "issue_add_sub_issue", "issue_create", "issue_create_tracker", "issue_edit", "issue_export", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_search", "issue_view", "label_add", "label_history", "label_list", "label_remove" and "workflow_status_history" tools
+### List tools in Issues mode; expects only the "body_check", "comment_add", "comment_edit", "comment_view", "issue_add_sub_issue", "issue_create", "issue_create_tracker", "issue_edit", "issue_export", "issue_export_fields", "issue_list", "issue_plan_approval", "issue_plan_status", "issue_search", "issue_view", "label_add", "label_history", "label_list", "label_remove" and "workflow_status_history" tools
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
 X-Mode: Issues
@@ -586,6 +586,46 @@ Accept: application/json, text/event-stream
   }
 }
 
+### Call the pr_export_fields tool; expects only the named fields, in the shapes gh pr view --json prints them (labels with id, name, description and color, files with additions, deletions and changeType, checks with workflowName, detailsUrl, startedAt and completedAt), every list read to the end, or a tool error rather than a partial list
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 240,
+  "method": "tools/call",
+  "params": {
+    "name": "pr_export_fields",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "pr": 108,
+      "fields": ["labels", "author", "files", "statusCheckRollup", "commits", "reviewRequests", "isCrossRepository", "milestone"]
+    }
+  }
+}
+
+### Call the pr_export_fields tool with a field gh pr view does not export here; expects a tool error naming the "fields" parameter and the fields it takes
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 241,
+  "method": "tools/call",
+  "params": {
+    "name": "pr_export_fields",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "pr": 108,
+      "fields": ["labels", "nope"]
+    }
+  }
+}
+
 ### Call the pr_checks_wait tool with a one-minute limit; expects outcome "Passed" or "Failed" as soon as it settles, otherwise "Pending" or "NoChecks" at the limit, with reads, waitedSeconds and the last read
 POST {{baseUrl}}/mcp
 Authorization: Bearer {{token}}
@@ -911,6 +951,46 @@ Accept: application/json, text/event-stream
     "arguments": {
       "repo": "credfeto/credfeto-workflow-mcp",
       "issue": 0
+    }
+  }
+}
+
+### Call the issue_export_fields tool; expects only the named fields, in the shapes gh issue view --json prints them (assignees with id, login, name and databaseId, the milestone's number, title, description and dueOn, every comment), or a tool error rather than a partial list
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 242,
+  "method": "tools/call",
+  "params": {
+    "name": "issue_export_fields",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 275,
+      "fields": ["title", "state", "labels", "assignees", "author", "milestone", "comments"]
+    }
+  }
+}
+
+### Call the issue_export_fields tool with a pull request only field; expects a tool error naming the "fields" parameter and the issue fields it takes
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 243,
+  "method": "tools/call",
+  "params": {
+    "name": "issue_export_fields",
+    "arguments": {
+      "repo": "credfeto/credfeto-workflow-mcp",
+      "issue": 275,
+      "fields": ["isDraft"]
     }
   }
 }

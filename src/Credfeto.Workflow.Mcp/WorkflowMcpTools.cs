@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Workflow.Data.Models.Models;
@@ -526,6 +527,44 @@ public sealed class WorkflowMcpTools
         }
     }
 
+    [McpServerTool(Name = "pr_export_fields", Title = "Pull request export fields", ReadOnly = true)]
+    [InModes(ToolModes.All)]
+    [Description(
+        "Exports the named fields of a pull request in GitHub's export shapes, as gh pr view --json prints them (labels with ids, colours and descriptions, authors with ids and names, files with additions, deletions and change type, checks with workflow names, URLs and times, and so on), every list read to the end, or fails rather than return a partial list"
+    )]
+    public static async Task<JsonObject> PrExportFieldsAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The pull request number")] int pr,
+        [Description(
+            "The fields to return, at least one: assignees, author, autoMergeRequest, baseRefName, body, closingIssuesReferences, comments, commits, files, headRefName, headRefOid, isCrossRepository, isDraft, labels, mergeStateStatus, mergeable, milestone, number, reviewDecision, reviewRequests, reviews, state, statusCheckRollup, title and url"
+        )]
+            IReadOnlyList<string> fields,
+        IItemFieldExportService service,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await service.ExportPullRequestAsync(
+                repository: repo,
+                pullRequest: pr,
+                fields: fields,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception)
+            when (exception
+                    is PullRequestNotFoundException
+                        or PullRequestViewFailedException
+                        or ParameterValidationException
+            )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
     [McpServerTool(Name = "closing_issue_labels", Title = "Closing issue labels", ReadOnly = true)]
     [InModes(ToolModes.All)]
     [Description(
@@ -618,6 +657,40 @@ public sealed class WorkflowMcpTools
                         or IssueCommentsIncompleteException
                         or ParameterValidationException
             )
+        {
+            // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
+            // safe to return
+            throw new McpException(message: exception.Message, innerException: exception);
+        }
+    }
+
+    [McpServerTool(Name = "issue_export_fields", Title = "Issue export fields", ReadOnly = true)]
+    [InModes(ToolModes.All | ToolModes.Issues)]
+    [Description(
+        "Exports the named fields of an issue or pull request in GitHub's export shapes, as gh issue view --json prints them (labels with ids, colours and descriptions, the author and assignees with ids and names, the milestone's fields and every comment), every list read to the end, or fails rather than return a partial list"
+    )]
+    public static async Task<JsonObject> IssueExportFieldsAsync(
+        [Description("The repository, as owner/name")] string repo,
+        [Description("The issue or pull request number")] int issue,
+        [Description(
+            "The fields to return, at least one: assignees, author, body, comments, labels, milestone, number, state, title and url"
+        )]
+            IReadOnlyList<string> fields,
+        IItemFieldExportService service,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await service.ExportIssueAsync(
+                repository: repo,
+                issue: issue,
+                fields: fields,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception)
+            when (exception is IssueNotFoundException or IssueViewFailedException or ParameterValidationException)
         {
             // Every one of these messages is fixed text or validated caller input, never upstream detail, so it is
             // safe to return

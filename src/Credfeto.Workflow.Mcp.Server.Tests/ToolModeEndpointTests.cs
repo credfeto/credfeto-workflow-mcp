@@ -60,6 +60,7 @@ public sealed class ToolModeEndpointTests : TestBase
         "issue_create_tracker",
         "issue_edit",
         "issue_export",
+        "issue_export_fields",
         "issue_list",
         "issue_plan_approval",
         "issue_plan_status",
