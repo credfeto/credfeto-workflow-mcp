@@ -4,6 +4,8 @@ using Credfeto.Workflow.GitHub.Advisories;
 using Credfeto.Workflow.GitHub.Assignees;
 using Credfeto.Workflow.GitHub.Auth;
 using Credfeto.Workflow.GitHub.Board;
+using Credfeto.Workflow.GitHub.Board.Administration;
+using Credfeto.Workflow.GitHub.Board.Fields;
 using Credfeto.Workflow.GitHub.Board.Provisioning;
 using Credfeto.Workflow.GitHub.Branches;
 using Credfeto.Workflow.GitHub.Checks;
@@ -127,6 +129,16 @@ namespace Credfeto.Workflow.GitHub.Json;
 [JsonSerializable(typeof(UserIdQueryData))]
 [JsonSerializable(typeof(UpdateCollaboratorsMutationVariables))]
 [JsonSerializable(typeof(UpdateCollaboratorsMutationData))]
+[JsonSerializable(typeof(ItemFieldsQueryVariables))]
+[JsonSerializable(typeof(ItemFieldsQueryData))]
+[JsonSerializable(typeof(FieldValueMutationVariables))]
+[JsonSerializable(typeof(LinkTargetQueryVariables))]
+[JsonSerializable(typeof(LinkTargetQueryData))]
+[JsonSerializable(typeof(LinkProjectMutationVariables))]
+[JsonSerializable(typeof(LinkProjectMutationData))]
+[JsonSerializable(typeof(ProjectsEnableQueryData))]
+[JsonSerializable(typeof(UpdateRepositoryMutationVariables))]
+[JsonSerializable(typeof(UpdateRepositoryMutationData))]
 [JsonSerializable(typeof(VisibilityQueryVariables))]
 [JsonSerializable(typeof(VisibilityQueryData))]
 [JsonSerializable(typeof(RepositoryListQueryVariables))]

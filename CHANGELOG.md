@@ -33,6 +33,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - issue_search titleOnly option matches issue titles only - #265
 - issue_create_tracker tool creates tracker issues with no priority or board placement - #265
 - pr_export_fields and issue_export_fields return items in GitHub's export field shapes - #275
+- workflow_item_add and workflow_field_set MCP tools write Projects v2 items and fields - #274
+- Admin X-Mode with project create, link, collaborator invite and repo_projects_enable - #274
 ### Fixed
 - Logging - apply Logging:LogLevel levels to Serilog (Information, ASP.NET Core Warning) - #205
 - issue_create and issue_edit verify applied labels and report any that could not be set - #199

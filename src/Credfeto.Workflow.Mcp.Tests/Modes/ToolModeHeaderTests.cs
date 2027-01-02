@@ -28,6 +28,8 @@ public sealed class ToolModeHeaderTests : TestBase
     [InlineData(" iSsUeS ", ToolModes.Issues)]
     [InlineData("All", ToolModes.All)]
     [InlineData("all", ToolModes.All)]
+    [InlineData("Admin", ToolModes.Admin)]
+    [InlineData("ADMIN", ToolModes.Admin)]
     public static void KnownModeNamesMatchInAnyCase(string value, ToolModes expected)
     {
         DefaultHttpContext context = new();
@@ -91,6 +93,7 @@ public sealed class ToolModeHeaderTests : TestBase
     [Theory]
     [InlineData(ToolModes.All, "All")]
     [InlineData(ToolModes.Issues, "Issues")]
+    [InlineData(ToolModes.Admin, "Admin")]
     public static void ModesHaveNames(ToolModes mode, string expected)
     {
         Assert.Equal(expected: expected, actual: ToolModeHeader.NameOf(mode));

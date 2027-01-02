@@ -25,13 +25,21 @@ public sealed class ToolModeCatalog
         return tool.Metadata.OfType<InModesAttribute>().FirstOrDefault()?.Modes ?? ToolModes.None;
     }
 
-    // In every mode but All, a name that is not a tool is refused like a tool outside the mode, so the answer never
-    // depends on whether the name exists
+    // Admin has every All tool as well as its own, so a request in it sees both
+    public static ToolModes Covered(ToolModes mode)
+    {
+        return mode == ToolModes.Admin ? ToolModes.Admin | ToolModes.All : mode;
+    }
+
+    // In every mode but All and Admin, a name that is not a tool is refused like a tool outside the mode, so the
+    // answer never depends on whether the name exists
     public bool IsAvailable(string name, ToolModes mode)
     {
+        ToolModes covered = Covered(mode);
+
         return this._modes.TryGetValue(key: name, out ToolModes modes)
-            ? (modes & mode) != ToolModes.None
-            : mode == ToolModes.All;
+            ? (modes & covered) != ToolModes.None
+            : covered.HasFlag(ToolModes.All);
     }
 
     public IReadOnlyList<string> ToolsIn(ToolModes mode)
@@ -39,7 +47,7 @@ public sealed class ToolModeCatalog
         return
         [
             .. this
-                ._modes.Where(entry => (entry.Value & mode) != ToolModes.None)
+                ._modes.Where(entry => (entry.Value & Covered(mode)) != ToolModes.None)
                 .Select(static entry => entry.Key)
                 .Order(StringComparer.Ordinal),
         ];
